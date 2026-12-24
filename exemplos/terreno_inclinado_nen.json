@@ -1,0 +1,94 @@
+{
+ "nome": "Encosta com aterro e rebaixamento",
+ "metodo": "nen",
+ "zona": "percentual",
+ "percentual": 10,
+ "x_min": -25,
+ "x_max": 25,
+ "terreno": [
+  [
+   -25,
+   2
+  ],
+  [
+   25,
+   -2
+  ]
+ ],
+ "na": [
+  [
+   -25,
+   0
+  ],
+  [
+   25,
+   -4
+  ]
+ ],
+ "incompressivel": -15,
+ "secundario": {
+  "ativo": true,
+  "tp": 1,
+  "ts": 50
+ },
+ "camadas": [
+  {
+   "nome": "Argila",
+   "espessura": 6,
+   "gamma": 17,
+   "gamma_sat": 18,
+   "Cc": 0.25,
+   "e0": 1.0,
+   "Cr": 0.04,
+   "pre_modo": "OCR",
+   "OCR": 1.5,
+   "Ca": 0.008,
+   "Car": 0.002
+  },
+  {
+   "nome": "Areia argilosa",
+   "gamma": 19,
+   "gamma_sat": 20,
+   "Cc": 0.05,
+   "e0": 0.6,
+   "Cr": 0.01,
+   "pre_modo": "OCR",
+   "OCR": 2,
+   "Ca": 0.001,
+   "Car": 0.0005
+  }
+ ],
+ "solos_aterro": [
+  {
+   "nome": "Aterro",
+   "gamma": 19
+  }
+ ],
+ "etapas": [
+  {
+   "nome": "Aterro",
+   "aterro": {
+    "forma": "trapezio",
+    "solo": "Aterro",
+    "xc": 0,
+    "crista": 8,
+    "cota": 3,
+    "ne": 2,
+    "nd": 2
+   }
+  },
+  {
+   "nome": "Rebaixamento da água",
+   "na": [
+    [
+     -25,
+     -2
+    ],
+    [
+     25,
+     -6
+    ]
+   ]
+  }
+ ]
+}

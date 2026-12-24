@@ -1,0 +1,64 @@
+{
+ "nome": "Aterro com bermas e sobrecarga",
+ "metodo": "Cc",
+ "zona": "percentual",
+ "percentual": 10,
+ "x_min": -30,
+ "x_max": 30,
+ "terreno": 0,
+ "na": -1,
+ "incompressivel": -12,
+ "camadas": [
+  {
+   "nome": "Argila orgânica",
+   "espessura": 5,
+   "gamma": 16,
+   "gamma_sat": 16.5,
+   "Cc": 0.45,
+   "e0": 1.4
+  },
+  {
+   "nome": "Argila siltosa",
+   "gamma": 18,
+   "gamma_sat": 18.5,
+   "Cc": 0.15,
+   "e0": 0.8
+  }
+ ],
+ "solos_aterro": [
+  {
+   "nome": "Aterro compactado",
+   "gamma": 19,
+   "gamma_sat": 20
+  }
+ ],
+ "etapas": [
+  {
+   "nome": "Aterro",
+   "aterro": {
+    "forma": "bermas",
+    "solo": "Aterro compactado",
+    "xc": 0,
+    "crista": 8,
+    "cota": 4,
+    "ne": 1.5,
+    "nd": 1.5,
+    "zb": 2,
+    "lb": 3
+   }
+  },
+  {
+   "nome": "Tráfego",
+   "sobrecargas": [
+    {
+     "tipo": "strip",
+     "nome": "Tráfego",
+     "x": -3,
+     "l": 6,
+     "q": 20
+    }
+   ]
+  }
+ ],
+ "s_adm": 600
+}

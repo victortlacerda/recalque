@@ -1,0 +1,57 @@
+{
+ "nome": "Cargas de placa, faixa e trapézio",
+ "metodo": "janbu",
+ "zona": "percentual",
+ "percentual": 10,
+ "x_min": -20,
+ "x_max": 20,
+ "terreno": 0,
+ "na": -3,
+ "camadas": [
+  {
+   "nome": "Areia fina",
+   "espessura": 4,
+   "gamma": 18,
+   "gamma_sat": 19.5,
+   "janbu": "sand",
+   "m_j": 150
+  },
+  {
+   "nome": "Argila média",
+   "gamma": 17.5,
+   "gamma_sat": 18.5,
+   "janbu": "cohesive",
+   "m_j": 18
+  }
+ ],
+ "etapas": [
+  {
+   "nome": "Cargas",
+   "sobrecargas": [
+    {
+     "tipo": "strip",
+     "nome": "Faixa",
+     "x": -10,
+     "l": 3,
+     "q": 80
+    },
+    {
+     "tipo": "rectangular",
+     "nome": "Placa",
+     "x": -2,
+     "l": 5,
+     "b": 8,
+     "q": 100
+    },
+    {
+     "tipo": "trapezoidal",
+     "nome": "Estoque",
+     "x": 8,
+     "l": 6,
+     "q": 20,
+     "q2": 70
+    }
+   ]
+  }
+ ]
+}
