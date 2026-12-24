@@ -117,7 +117,7 @@ def gerar(c, destino):
             for li in linhas:
                 _linha(itf, "Interface", li)
         for a in et["aterros"]:
-            _linha(st, "Embankment", a["pontos"], Unit="m")
+            _linha(_sub(st, "Embankment", Unit="m"), "Interface", a["pontos"])
         at = _sub(st, "Assignments")
         for x, z, k in atribuicoes(c, et["n"]):
             _sub(at, "Assignment", X=num(x, "Length_m"), Z=num(z, "Length_m"), Soil=ids[k])
