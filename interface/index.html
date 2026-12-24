@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recalque · GEO5</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <div><h1>Recalque do terreno</h1><p>Cálculo manual, adensamento e conferência no GEO5 2024 (Settlement)</p></div>
+  <div class="acoes"><label>Exemplo <select id="exemplo"></select></label>
+    <button id="abrir">Abrir caso</button><button id="salvar">Salvar caso</button><input type="file" id="arquivo" accept=".json" hidden></div>
+</header>
+<main>
+<section id="entrada">
+  <nav id="abas">
+    <button data-aba="config" class="ativa">Configurações</button><button data-aba="perfil">Perfil</button><button data-aba="solos">Solos</button>
+    <button data-aba="etapas">Etapas e cargas</button><button data-aba="criterios">Critérios</button><button data-aba="calcular">Calcular</button>
+  </nav>
+
+  <div class="aba" id="aba-config">
+    <h2>Identificação <small>Project</small></h2>
+    <div class="campos">
+      <label class="largo">Nome do caso<input data-c="nome" type="text"></label>
+      <label class="largo">Obra<input data-c="obra" type="text"></label>
+      <label class="largo">Responsável<input data-c="autor" type="text"></label>
+    </div>
+    <h2>Análise do recalque <small>Settings, Settlement</small></h2>
+    <div class="campos">
+      <label class="largo">Método de cálculo<select data-c="metodo" id="metodo"></select><span class="dica">Define quais parâmetros a aba Solos pede.</span></label>
+      <label class="largo">Limite da zona de influência<select data-c="zona" id="zona"></select><span class="dica">Profundidade até onde a carga deforma o solo.</span></label>
+      <label id="campo-percentual">Percentual de σor (%)<input data-c="percentual" type="number" step="any"><span class="dica">Configuração Brasil do GEO5: 10 %. A zona acaba onde σz fica abaixo desse percentual.</span></label>
+    </div>
+    <h2>Adensamento <small>Perform consolidation analysis</small></h2>
+    <label class="linha"><input type="checkbox" data-a="ativo"> Calcular o recalque no tempo</label>
+    <div class="campos" id="campos-adens">
+      <label>Primeira camada que adensa<select data-a="topo" class="lista-camadas"></select><span class="dica">Top interface of consolidated soil</span></label>
+      <label>Última camada que adensa<select data-a="base" class="lista-camadas"></select><span class="dica">Bottom interface. Precisa haver outra camada embaixo.</span></label>
+      <label>Saída da água<select data-a="drenagem" id="drenagem"></select><span class="dica">Water outflow. Para os dois lados, o caminho de drenagem é metade da espessura.</span></label>
+    </div>
+    <div id="bloco-sec">
+      <h2>Recalque secundário <small>NEN</small></h2>
+      <label class="linha"><input type="checkbox" data-s="ativo"> Somar a compressão secundária</label>
+      <div class="campos" id="campos-sec">
+        <label>tp: fim do adensamento primário<input data-s="tp" type="number" step="any"></label>
+        <label>ts: tempo do recalque secundário<input data-s="ts" type="number" step="any"><span class="dica">Na mesma unidade de tp.</span></label>
+      </div>
+    </div>
+  </div>
+
+  <div class="aba" id="aba-perfil" hidden>
+    <h2>Limites do modelo <small>Interface, Setup ranges</small></h2>
+    <div class="campos">
+      <label>x mínimo (m)<input data-c="x_min" type="number" step="any"></label><label>x máximo (m)<input data-c="x_max" type="number" step="any"></label>
+    </div>
+    <h2>Terreno <small>Interface</small></h2>
+    <p class="dica">x para a direita e z para cima, como no GEO5.</p>
+    <div id="terrenos" class="figuras"></div>
+    <div id="campos-terreno" class="campos"></div>
+    <h2>Camadas <small>Interface</small></h2>
+    <p class="dica">De cima para baixo. A espessura acompanha o terreno; para uma base em outra forma, escreva a cota z ou os pontos x z; x z. A última camada continua para baixo.</p>
+    <div class="rolar"><table id="camadas"><thead><tr><th>Nome</th><th>espessura (m)</th><th>ou base: cota ou pontos (m)</th><th></th></tr></thead><tbody></tbody></table></div>
+    <button id="mais-camada">+ camada</button>
+    <h2>Água e base incompressível <small>Water, Incompressible subsoil</small></h2>
+    <div class="campos">
+      <label>Nível d'água: cota z ou pontos (m)<input data-c="na" type="text"><span class="dica">Vazio: sem água.</span></label>
+      <label>Base incompressível: cota z ou pontos (m)<input data-c="incompressivel" type="text"><span class="dica">Vazio: não há. Abaixo dela o solo não deforma.</span></label>
+    </div>
+  </div>
+
+  <div class="aba" id="aba-solos" hidden>
+    <h2>Solos das camadas <small>Soils</small></h2><div id="solos"></div>
+    <h2>Solos de aterro <small>Soils, Embankment</small></h2>
+    <p class="dica">O aterro entra como carga. O recalque próprio dele não é calculado.</p>
+    <div class="rolar"><table id="aterros"><thead><tr><th>Nome</th><th>γ (kN/m³)</th><th>γ<sub>sat</sub> (kN/m³)</th><th></th></tr></thead><tbody></tbody></table></div>
+    <button id="mais-aterro">+ solo de aterro</button>
+  </div>
+
+  <div class="aba" id="aba-etapas" hidden>
+    <h2>Etapas de construção <small>Stage</small></h2>
+    <p class="dica">A etapa 1 é o terreno original, com recalque zero. As cargas começam na etapa 2 e continuam nas seguintes.</p>
+    <div id="etapas"></div><button id="mais-etapa">+ etapa</button>
+  </div>
+
+  <div class="aba" id="aba-criterios" hidden>
+    <h2>Limites do projeto</h2>
+    <p class="dica">O GEO5 não verifica limite de recalque. Os campos vazios não são verificados.</p>
+    <div class="campos">
+      <label>Recalque máximo admissível (mm)<input data-c="s_adm" type="number" step="any"></label>
+      <label>Distorção admissível: 1 /<input data-c="dist_adm" type="number" step="any"><span class="dica">Ex.: 500 significa 1/500.</span></label>
+      <label>Recalque admissível depois de uma etapa (mm)<input data-c="s_pos" type="number" step="any"><span class="dica">Recalque que sobra depois da obra.</span></label>
+      <label>Etapa de referência<input data-c="s_pos_etapa" type="number" step="1" min="1"></label>
+    </div>
+    <h2>Furos de cálculo <small>Stage settings</small></h2>
+    <div class="campos">
+      <label>Distribuição<select data-u="padrao"><option value="exact">exata (exact)</option><option value="minimal">mínima (minimal)</option></select><span class="dica">A exata põe furos também nos pontos das interfaces.</span></label>
+      <label>Número de vãos<input data-u="n" type="number" step="1" min="1"><span class="dica">Padrão do GEO5: 20.</span></label>
+      <label class="largo">Espessura das fatias: profundidade e espessura (m)<input data-u="refino" type="text"><span class="dica">Padrão do GEO5: 0 0.1; 2 0.3; 5 0.5; 10 2; 30 10</span></label>
+    </div>
+  </div>
+
+  <div class="aba" id="aba-calcular" hidden>
+    <h2>Calcular</h2>
+    <div class="rodar">
+      <button id="so-memoria" class="principal">Cálculo manual e memória</button><p class="dica">Não abre o GEO5.</p>
+      <button id="com-geo5" class="principal">Cálculo manual, GEO5 e memória</button>
+      <p class="dica">Abre o GEO5 no seu computador, preenche o Settlement, calcula e compara. Não use o teclado nem o mouse enquanto o GEO5 trabalha.</p>
+    </div>
+    <p id="msg-rodar"></p><div id="arquivos"></div><div id="comparacao"></div><pre id="log" hidden></pre>
+  </div>
+</section>
+
+<section id="painel">
+  <p id="erro" class="erro" hidden></p>
+  <div class="vista"><div class="vista-topo"><b>Vista 3D</b><span class="dica">arraste para girar, roda para aproximar</span></div><canvas id="v3d"></canvas></div>
+  <div class="vista"><div class="vista-topo"><b>Seção</b><span class="dica">digite as medidas em verde direto no desenho</span></div><div id="secao"></div></div>
+  <div class="vista"><div class="vista-topo"><b>Resultado do cálculo manual</b><span id="veredito"></span></div><div id="resultado"></div></div>
+</section>
+</main>
+<script src="vista3d.js"></script><script src="solos.js"></script><script src="desenho.js"></script><script src="app.js"></script>
+</body>
+</html>

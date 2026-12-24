@@ -1,0 +1,12 @@
+{"nome": "Aterro de 4 m sobre argila mole", "obra": "Exemplo do manual 11 do GEO5", "autor": "",
+ "metodo": "eoed", "zona": "estrutural", "percentual": 10,
+ "adensamento": {"ativo": true, "topo": 1, "base": 1, "drenagem": "ambos"},
+ "x_min": -15, "x_max": 15, "terreno": 0, "na": 0, "incompressivel": -9.5,
+ "camadas": [
+  {"nome": "Argila mole", "espessura": 4.5, "gamma": 18.5, "gamma_sat": 19, "m": 0.1, "eoed_modo": "Eoed", "Eoed": 1, "cv_modo": "k", "k": 1e-5},
+  {"nome": "Silte arenoso", "gamma": 19.5, "gamma_sat": 20, "m": 0.3, "eoed_modo": "Eoed", "Eoed": 30, "cv_modo": "k", "k": 1e-2}],
+ "solos_aterro": [{"nome": "Aterro", "gamma": 20, "gamma_sat": 20}],
+ "etapas": [
+  {"nome": "Construção do aterro", "aterro": {"solo": "Aterro", "pontos": [[-10, 0], [-4.29, 4], [4.29, 4], [10, 0]]}, "duracao": 30, "carga": "linear"},
+  {"nome": "1 ano", "duracao": 365}, {"nome": "10 anos", "duracao": 3650}, {"nome": "Recalque total", "final": true}],
+ "furos": {"padrao": "exact", "n": 20}}
