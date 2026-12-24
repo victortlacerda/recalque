@@ -67,10 +67,13 @@ def _solo(ax, c, zb, nomes=True):
         ax.text(x1, z_em(c["incompressivel"], x1), " base incompressível", color=ROCHA, fontsize=8, va="center")
 
 
-def _cargas(ax, c, ate=None, textos=True):
+def _seta(c):
     H = topo(c) - min(p[1] for p in c["terreno"]) or 0.06 * (c["x_max"] - c["x_min"])
-    u = max(0.35 * H, 0.03 * (c["x_max"] - c["x_min"]))
-    sup = c["terreno"]
+    return max(0.35 * H, 0.03 * (c["x_max"] - c["x_min"]))
+
+
+def _cargas(ax, c, ate=None, textos=True):
+    u = _seta(c)
     k = 0
     for e in c["etapas"][:ate]:
         for a in e["aterros"]:
@@ -78,10 +81,10 @@ def _cargas(ax, c, ate=None, textos=True):
             ax.fill_between(xs, [z_em(a["sob"], x) for x in xs], [z_em(a["pontos"], x) for x in xs], facecolor=ATERRO, edgecolor="#333", lw=1, zorder=3)
             if textos:
                 xm = (a["pontos"][0][0] + a["pontos"][-1][0]) / 2
-                ax.text(xm, (z_em(a["sob"], xm) + z_em(a["pontos"], xm)) / 2, f"{c['solos_aterro'][a['solo']]['nome']} (etapa {e['n']})", ha="center", va="center", fontsize=9, zorder=5)
+                ax.text(xm, 0.7 * z_em(a["sob"], xm) + 0.3 * z_em(a["pontos"], xm), f"{c['solos_aterro'][a['solo']]['nome']} (etapa {e['n']})", ha="center", va="center", fontsize=9, zorder=5)
         for s in e["sobrecargas"]:
             xa, xb = s["x"], s["x"] + s.get("l", 0)
-            z = s["z"] if s["z"] is not None else z_em(sup, (xa + xb) / 2)
+            z = s["z"] if s["z"] is not None else z_em(e.get("superficie") or c["terreno"], (xa + xb) / 2)
             k += 1
             un = "kN" if s["tipo"] == "concentrated" else "kPa"
             for x in (np.linspace(xa, xb, 7) if xb > xa else [xa]):
@@ -114,6 +117,7 @@ def secao(c, r, arq):
     _solo(ax, c, zb)
     _cargas(ax, c)
     x = c["x_max"] - 0.06 * L
+    carga = _seta(c) * 1.1 + 0.05 * L if any(e["sobrecargas"] for e in c["etapas"]) else 0.0       # setas e o texto delas
     alto = c["terreno"]
     for cm in c["camadas"][:-1]:
         a, b = z_em(alto, x), z_em(cm["base"], x)
@@ -123,11 +127,11 @@ def secao(c, r, arq):
     for e in c["etapas"]:
         for a in e["aterros"]:
             p = a["pontos"]
-            z = max(q[1] for q in p) + 0.05 * Hh
+            z = max(q[1] for q in p) + 0.05 * Hh + carga
             for q, w in zip(p, p[1:]):
                 cota(ax, (q[0], z), (w[0], z), br(w[0] - q[0]))
     _eixos(ax, c)
-    ax.set_ylim(zb, topo(c) + 0.16 * Hh)
+    ax.set_ylim(zb, topo(c) + 0.16 * Hh + carga)
     ax.set_aspect("equal", adjustable="box")
     return _salvar(fig, arq)
 
@@ -149,7 +153,7 @@ def vista3d(c, r, arq, giro=32, altura=24):
     sup = [q for q in sup if x0 <= q[0] <= x1]
     for p, q in sorted(zip(sup, sup[1:]), key=lambda t: -(t[0][0] + t[1][0])):
         xm = (p[0] + q[0]) / 2
-        no_aterro = z_em(sup, xm) > z_em(c["terreno"], xm) + 1e-6
+        no_aterro = z_em(sup, xm) > z_em(c["terreno"], xm) + 0.02
         ax.fill(*zip(P(*p, 0), P(*q, 0), P(*q, L), P(*p, L)), facecolor="#d3d6da" if no_aterro else "#efe0a8", edgecolor="#555" if no_aterro else "#8a6d3b", lw=0.8)
     ax.fill(*zip(P(x0, zb, 0), P(x0, z_em(sup, x0), 0), P(x0, z_em(sup, x0), L), P(x0, zb, L)), facecolor="#d8c48c", edgecolor="#8a6d3b", lw=0.7)
     alto = c["terreno"]

@@ -37,7 +37,7 @@
     const tr = sup.slice(0, -1).map((p, i) => [p, sup[i + 1]]).sort((a, b) => s >= 0 ? b[0][0] - a[0][0] : a[0][0] - b[0][0]);
     for (const [p, q] of tr) {
       const n = [-(q[1] - p[1]), q[0] - p[0]]; if (n[0] * -s * ca + n[1] * sa <= 0) continue;     // virada para o outro lado
-      const at = zem(sup, (p[0] + q[0]) / 2) > zem(m.terreno, (p[0] + q[0]) / 2) + 1e-6;
+      const at = zem(sup, (p[0] + q[0]) / 2) > zem(m.terreno, (p[0] + q[0]) / 2) + 0.02;
       F.push({ pts: [P(...p, 0), P(...q, 0), P(...q, L), P(...p, L)], cor: at ? "#d3d6da" : "#efe0a8", b: at ? "#555" : "#8a6d3b" });
     }
     let alto = m.terreno;
