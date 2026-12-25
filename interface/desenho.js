@@ -60,7 +60,7 @@ function secao(m) {
     let topo = 1e9;
     for (let i = 0; i < N; i++) { const x = q.x + (N > 1 ? l * i / (N - 1) : 0), z = pz(q.z ?? zem(sup, x)); topo = Math.min(topo, z - T); s += `<path d="M${px(x)} ${z - T}V${z - 2}m-3 -5l3 5l3 -5" stroke="#c62828" fill="none"/>`; }
     if (l) s += `<line x1="${X[0]}" y1="${pz(q.z ?? zem(sup, q.x)) - T}" x2="${X[1]}" y2="${pz(q.z ?? zem(sup, q.x + l)) - T}" stroke="#c62828"/>`;
-    caixa(id + "q", (X[0] + X[1]) / 2, topo - 11, `${n}: intensidade (${q.tipo === "concentrated" ? "kN" : "kPa"})`, "q ", 62);
+    caixa(id + "q", (X[0] + X[1]) / 2, topo - 11, `${n}: intensidade (${q.tipo === "concentrated" ? "kN" : q.tipo === "line" ? "kN/m" : "kPa"})`, "q ", 62);
     if (q.tipo === "trapezoidal") caixa(id + "q2", X[1], topo - 11, `${n}: q2 (kPa)`, "q2 ", 66);
     if (l) { const zc = topo - 26; guia(X[0], topo, X[0], zc - 3); guia(X[1], topo, X[1], zc - 3); linha(X[0], zc, X[1], zc); caixa(id + "l", (X[0] + X[1]) / 2, zc - 12, `${n}: comprimento l (m)`); }
     caixa(id + "x", X[0] - 34, topo + 8, `${n}: x de início (m)`, "x ", 62);

@@ -93,7 +93,7 @@ def _cargas(ax, c, ate=None, textos=True):
             xa, xb = s["x"], s["x"] + s.get("l", 0)
             z = s["z"] if s["z"] is not None else z_em(e.get("superficie") or c["terreno"], (xa + xb) / 2)
             k += 1
-            un = "kN" if s["tipo"] == "concentrated" else "kPa"
+            un = {"concentrated": "kN", "line": "kN/m"}.get(s["tipo"], "kPa")
             for x in (np.linspace(xa, xb, 7) if xb > xa else [xa]):
                 ax.annotate("", (x, z), (x, z + u), arrowprops=dict(arrowstyle="-|>", color=CARGA, lw=1), zorder=6)
             if xb > xa:
@@ -177,7 +177,7 @@ def vista3d(c, r, arq, giro=32, altura=24):
         for s in et["sobrecargas"]:
             xa, xb = s["x"], s["x"] + s.get("l", 0)
             u = 0.07 * (x1 - x0)
-            larg = 0 if s["tipo"] == "concentrated" else min(L, s.get("b", L))
+            larg = 0 if s["tipo"] == "line" else min(L, s.get("b", L))
             for y in ([0.0] if not larg else np.linspace(0, larg, 4)):
                 for x in np.linspace(xa, xb, 5 if xb > xa else 1):
                     z = s["z"] if s["z"] is not None else z_em(sup, x)

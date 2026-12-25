@@ -63,10 +63,10 @@ function mostrarAterros() {
     ["gamma", "gamma_sat"].map((k) => `<td><input data-p="solos_aterro.${i}.${k}" type="number" step="any" aria-label="${k}" value="${s[k] ?? ""}"></td>`).join("") + `<td><button type="button" data-tirar="solos_aterro.${i}" aria-label="remover solo de aterro">×</button></td></tr>`).join("");
 }
 function blocoCarga(i, j, q) {
-  const c = `etapas.${i}.sobrecargas.${j}.`, conc = q.tipo === "concentrated";
+  const c = `etapas.${i}.sobrecargas.${j}.`, conc = q.tipo === "concentrated", lin = q.tipo === "line";
   return `<div class="sob"><button type="button" class="fechar" data-tirar="etapas.${i}.sobrecargas.${j}" aria-label="remover sobrecarga">×</button><div class="campos">` +
-    escolha("Tipo", c + "tipo", cat.sobrecargas) + entrada("Nome", c + "nome", "", "text") + entrada("x de início (m)", c + "x", "Origin") + (conc ? "" : entrada("Comprimento l (m)", c + "l", "Length")) +
-    (q.tipo === "rectangular" ? entrada("Largura b (m)", c + "b", "Width, na direção perpendicular ao desenho") : "") + entrada(conc ? "Força F (kN)" : q.tipo === "trapezoidal" ? "q1 (kPa)" : "q (kPa)", c + "q", "Magnitude") +
+    escolha("Tipo", c + "tipo", cat.sobrecargas) + entrada("Nome", c + "nome", "", "text") + entrada("x de início (m)", c + "x", "Origin") + (lin ? "" : entrada("Comprimento l (m)", c + "l", "Length")) +
+    (conc ? entrada("Largura b (m)", c + "b", "Width, na direção perpendicular ao desenho") + entrada("Distância y do eixo (m)", c + "y", "Distance from axes. Vazio: 0, centro no plano da seção.") : "") + entrada(conc ? "Força F (kN)" : lin ? "f (kN/m)" : q.tipo === "trapezoidal" ? "q1 (kPa)" : "q (kPa)", c + "q", "Magnitude") +
     (q.tipo === "trapezoidal" ? entrada("q2 (kPa)", c + "q2", "Magnitude no fim do trecho") : "") + entrada("Cota z (m)", c + "z", "Vazio: na superfície (on terrain).") + "</div></div>";
 }
 function blocoDreno(i, j, q) {

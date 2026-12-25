@@ -173,3 +173,8 @@ def test_etapas_do_manual_11_como_o_geo5():
     r = K.calcular(C.normalizar(e))["etapas"][1:]
     for q, g in zip(r, (29.2, 113.7, 311.7, 350.7)):
         assert abs(q["s_geo5"] * 1000 / g - 1) < 0.01
+
+
+def test_carga_em_linha_e_o_limite_da_faixa_estreita():
+    z = np.array([0.5, 1.0, 3.0])
+    assert np.allclose(K.linear(0.7, z, 0.0, 50.0), K.faixa(0.7, z, -0.005, 0.005, 5000.0), rtol=1e-3)

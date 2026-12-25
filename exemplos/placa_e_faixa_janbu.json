@@ -36,12 +36,12 @@
      "q": 80
     },
     {
-     "tipo": "rectangular",
+     "tipo": "concentrated",
      "nome": "Placa",
      "x": -2,
      "l": 5,
      "b": 8,
-     "q": 100
+     "q": 4000
     },
     {
      "tipo": "trapezoidal",

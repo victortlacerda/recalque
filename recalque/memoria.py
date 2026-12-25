@@ -180,7 +180,7 @@ def documento(c, r, figs, geo=None, comp=None):
     for q in c["etapas"]:
         t = [f"aterro com o solo {c['solos_aterro'][a['solo']]['nome']}, γ = {br(c['solos_aterro'][a['solo']]['gamma'])} kN/m³, pontos " + "; ".join(f"({br(x)}; {br(z)})" for x, z in a["pontos"]) for a in q["aterros"]]
         for s in q["sobrecargas"]:
-            un = "kN" if s["tipo"] == "concentrated" else "kPa"
+            un = {"concentrated": "kN", "line": "kN/m"}.get(s["tipo"], "kPa")
             t.append(f"{s['nome']}, {SOBRECARGAS[s['tipo']]}: {br(s['q'])}" + (f" a {br(s['q2'])}" if "q2" in s else "") + f" {un}, x = {br(s['x'])}" + (f" a {br(s['x'] + s['l'])}" if "l" in s else "") + " m" + (f", b = {br(s['b'])} m" if "b" in s else ""))
         for s in q["drenos"]:
             t.append(f"{s['nome']}, {DRENOS[s['tipo']]}, malha {MALHAS[s['malha']]}, b = {br(s['b'])} m, lp = {br(s['lp'])} m, x = {br(s['x'])} a {br(s['x'] + s['l'])} m, "
@@ -201,10 +201,10 @@ def documento(c, r, figs, geo=None, comp=None):
     d.eq(r"\sigma_z=\frac{q}{\pi}\left[(\theta_2-\theta_1)+\frac{\sin 2\theta_2-\sin 2\theta_1}{2}\right]")
     d.p("Os trechos inclinados do aterro e as cargas trapezoidais são divididos em dez faixas de carga uniforme.")
     if any(s["tipo"] == "concentrated" for q in c["etapas"] for s in q["sobrecargas"]):
-        d.p("Carga concentrada F, a uma distância R do ponto:")
-        d.eq(r"\sigma_z=\frac{3\,F\,z^3}{2\,\pi\,R^5}")
-    if any(s["tipo"] == "rectangular" for q in c["etapas"] for s in q["sobrecargas"]):
-        d.p("A carga retangular usa a solução de Newmark para o canto do retângulo, somada nos quatro cantos, no plano que passa pelo centro da carga.")
+        d.p("A força F se espalha por igual na área l × b, com tensão F/(l·b), e σz sai da solução de Newmark para o canto do retângulo, somada nos quatro cantos.")
+    if any(s["tipo"] == "line" for q in c["etapas"] for s in q["sobrecargas"]):
+        d.p("Carga em linha f, a uma distância R do ponto:")
+        d.eq(r"\sigma_z=\frac{2\,f\,z^3}{\pi\,R^4}")
     d.h(2, "Zona de influência")
     if c["zona"] == "estrutural":
         d.p("O solo só se deforma onde o acréscimo passa da resistência estrutural, e só o excesso comprime a fatia:")

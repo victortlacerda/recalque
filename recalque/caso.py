@@ -20,8 +20,7 @@ METODOS = {"eoed": "Módulo oedométrico (Analysis using oedometric modulus)",
 ZONAS = {"percentual": "percentual da tensão geostática (by percentage of Sigma,Or)", "estrutural": "resistência estrutural (based on structural strength)"}
 JANBU = {"cohesionless": "solo não coesivo (expoente j)", "coarse": "solo grosso (j = 1)", "sand": "areia e silte (j = 0,5)",
          "oc_sand": "areia e silte sobreadensados", "cohesive": "solo coesivo (j = 0)", "oc_cohesive": "solo coesivo sobreadensado"}
-SOBRECARGAS = {"strip": "faixa (strip)", "trapezoidal": "trapezoidal (trapezoidal)", "rectangular": "retangular (rectangular)",
-               "concentrated": "concentrada (concentrated)"}
+SOBRECARGAS = {"strip": "faixa (strip)", "trapezoidal": "trapezoidal (trapezoid)", "concentrated": "força numa área l × b (concentrated)", "line": "em linha (line)"}
 MALHAS = {"triangular": "triangular", "quadrada": "quadrada (square)"}
 DRENOS = {"geodreno": "geodreno, fita plástica (Plastic drains)", "areia": "dreno de areia (Sand drains)"}
 DRENAGEM = {"ambos": "para cima e para baixo", "cima": "só para cima", "baixo": "só para baixo"}
@@ -243,11 +242,12 @@ def normalizar(e):
                 raise ErroCaso(f"{os_}: escolha o tipo")
             d = {"tipo": t, "nome": str(s.get("nome") or f"q{i}.{j}"), "x": round(num(s, "x", os_), 2), "q": num(s, "q", os_, rotulo="a intensidade"),
                  "z": None if s.get("z") in (None, "") else round(num(s, "z", os_), 2)}
-            if t != "concentrated":
+            if t != "line":
                 d["l"] = round(num(s, "l", os_, positivo=True, rotulo="o comprimento l"), 2)
             if t == "trapezoidal":
                 d["q2"] = num(s, "q2", os_, rotulo="q2")
-            if t == "rectangular":
+            if t == "concentrated":
+                d["y"] = round(num(s, "y", os_, padrao=0.0), 2)
                 d["b"] = round(num(s, "b", os_, positivo=True, rotulo="a largura b"), 2)
             if d["x"] < x0 or d["x"] + d.get("l", 0) > x1:
                 raise ErroCaso(f"{os_}: passa dos limites do modelo")

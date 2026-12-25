@@ -45,7 +45,7 @@
     for (const e of m.etapas) for (const a of e.aterros) { const p = a.pontos; F.push({ pts: [...p, ...a.sob.filter((q) => q[0] > p[0][0] && q[0] < p[p.length - 1][0]).reverse()].map((q) => P(...q, 0)), cor: "#bfc3c9", b: "#333" }); }
     const setas = [], u = 0.07 * Lx;
     for (const e of m.etapas) for (const q of e.sobrecargas) {
-      const l = q.l || 0, ys = q.tipo === "concentrated" ? [0] : [0, 1 / 3, 2 / 3, 1].map((t) => t * Math.min(L, q.b || L)), xs = l ? [0, .25, .5, .75, 1].map((t) => q.x + t * l) : [q.x];
+      const l = q.l || 0, ys = q.tipo === "line" ? [0, 1 / 3, 2 / 3, 1].map((t) => t * L) : [0, 1 / 3, 2 / 3, 1].map((t) => t * Math.min(L, q.b || L)), xs = l ? [0, .25, .5, .75, 1].map((t) => q.x + t * l) : [q.x];
       for (const y of ys) for (const x of xs) { const z = q.z ?? zem(sup, x); setas.push([P(x, z + u, y), P(x, z, y)]); }
     }
     const T = [...F.flatMap((f) => f.pts), ...setas.flat()], X = T.map((p) => p[0]), Y = T.map((p) => p[1]), [ax, bx, ay, by] = [Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y)];

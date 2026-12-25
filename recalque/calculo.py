@@ -50,12 +50,13 @@ def faixa(x, z, a, b, q):
     return np.where(z > 0, s, 0.0)
 
 
-def concentrada(x, z, x0, y0, F):
-    """Boussinesq, carga concentrada, no plano y = 0."""
-    z = np.asarray(z, float)
-    zz = np.maximum(z, 1e-9)
-    R2 = (x - x0) ** 2 + y0 ** 2 + zz ** 2
-    return np.where(z > 0, 3 * F * zz ** 3 / (2 * math.pi * R2 ** 2.5), 0.0)
+def linear(x, d, xf, f):
+    """Carga em linha infinita f (kN/m) perpendicular à seção, solução de Boussinesq integrada (Flamant)."""
+    d = np.asarray(d, float)
+    R2 = (x - xf) ** 2 + d ** 2
+    with np.errstate(divide="ignore", invalid="ignore"):
+        s = 2 * f * d ** 3 / (math.pi * R2 ** 2)
+    return np.where((d > 1e-9) & (R2 > 1e-12), s, 0.0)
 
 
 def _canto(a, b, z):
@@ -102,10 +103,10 @@ def parcelas(c, et):
             for i in range(N_SEGMENTOS):
                 out.append({"tipo": "faixa", "a": x0 + i * d, "b": x0 + (i + 1) * d, "z0": nivel(x0 + (i + 0.5) * d),
                             "q": s["q"] + (s["q2"] - s["q"]) * (i + 0.5) / N_SEGMENTOS})
-        elif s["tipo"] == "rectangular":
-            out.append({"tipo": "ret", "a": x0, "b": x0 + L, "y1": -s["b"] / 2, "y2": s["b"] / 2, "z0": nivel(x0 + L / 2), "q": s["q"]})
-        elif s["tipo"] == "concentrated":
-            out.append({"tipo": "conc", "a": x0, "z0": nivel(x0), "q": s["q"]})
+        elif s["tipo"] == "concentrated":                  # como no GEO5: a força F se espalha na área l × b, com o centro a y do plano da seção
+            out.append({"tipo": "ret", "a": x0, "b": x0 + L, "y1": s["y"] - s["b"] / 2, "y2": s["y"] + s["b"] / 2, "z0": nivel(x0 + L / 2), "q": s["q"] / (L * s["b"])})
+        elif s["tipo"] == "line":
+            out.append({"tipo": "linha", "a": x0, "z0": nivel(x0), "q": s["q"]})
     return out
 
 
@@ -119,7 +120,7 @@ def sigma_z(ps, x, z):
         elif p["tipo"] == "ret":
             t += retangular(x, d, p["a"], p["b"], p["y1"], p["y2"], p["q"])
         else:
-            t += concentrada(x, d, p["a"], 0.0, p["q"])
+            t += linear(x, d, p["a"], p["q"])
     return t
 
 
