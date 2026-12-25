@@ -12,6 +12,7 @@ from pathlib import Path
 
 from pywinauto.controls.hwndwrapper import InvalidWindowHandle
 
+from ..caso import GAMA_W
 from . import driver as G, perfil_xml, trava
 from .foto import foto
 
@@ -227,16 +228,89 @@ def solos(t, c):
         t.erro()
 
 
+JANBU = ["cohesionless", "coarse", "sand", "oc_sand", "cohesive", "oc_cohesive"]          # ordem da lista Type of soil
+SIGMA_P_NORMAL = 1.0   # solo normalmente adensado (OCR = 1): o GEO5 só pede σp; qualquer σp abaixo da tensão inicial dá o mesmo recalque
+
+
+def _listas(t, g):
+    return sorted(t.visiveis("TEnvDropDown", g), key=lambda x: x.rectangle().top)
+
+
+def _sigma_p(s):
+    if "sigma_p" in s:
+        return s["sigma_p"]
+    if s["OCR"] == 1:
+        return SIGMA_P_NORMAL
+    raise G.ErroGeo5(f"{s['nome']}: o GEO5 só recebe a tensão de pré-adensamento σp em kPa, uma por solo. Troque o OCR por σp, ou divida a camada")
+
+
+def _valores(t, w, titulo, v):
+    f = t.campos(t.grupo(w, titulo))
+    if len(f) != len(v):
+        raise G.ErroGeo5(f"O grupo {titulo} do GEO5 tem {len(f)} campos e o app esperava {len(v)}")
+    for a, b in zip(f, v):
+        t.digitar(a, b)
+
+
+def _curva(t, w, g, pts):
+    """Eoed type = variable: o botão ... abre a tabela; o ponto (0; 0) já vem nela."""
+    t.escolher(_listas(t, g)[0], 1)
+    campo = max(t.visiveis("TEnvTextInputControl", t.grupo(w, g.window_text())), key=lambda q: q.rectangle().top)
+    campo.parent().click(coords=(campo.rectangle().right - campo.parent().rectangle().left + 10, 12))
+    q = t.janela("TG5SoilDlgGraphEdit")
+    min((b for b in t.visiveis("TEnvButton", q) if not b.window_text()), key=lambda b: b.rectangle().top).click()
+    n = t.janela("TG5SoilDlgGraph")
+    for ponto in pts:
+        if ponto[0] == 0:
+            continue
+        for a, b in zip(t.campos(n), ponto):
+            t.digitar(a, b)
+        t.botao("Add", n).click()
+        time.sleep(0.7)
+        t.erro()
+    t.botao("Cancel", n).click()
+    time.sleep(0.6)
+    t.botao("OK", q).click()
+    time.sleep(0.7)
+
+
 def preencher_solo(t, w, c, s, camada):
-    """Campos do recalque no quadro Edit soil parameters. ν é obrigatório no GEO5 mesmo com Eoed dado, sem efeito no recalque."""
-    if c["metodo"] != "eoed" or "curva" in s:
-        raise G.ErroGeo5("O preenchimento do GEO5 ainda não cobre este método; use o cálculo manual")
-    g = t.grupo(w, "Settlement - oedometric modulus")
-    t.digitar(t.campos(g)[0], s.get("nu", POISSON))
-    if camada:                                               # Eoed já veio colado do Slope Stability
-        lido = t.lido(t.campos(g)[-1])
-        if not isinstance(lido, float) or abs(lido - s["Eoed"] / 1000) > 0.006 * max(1, s["Eoed"] / 1000):
-            t.digitar(t.campos(g)[-1], s["Eoed"] / 1000)
+    """Campos do recalque no quadro Edit soil parameters. O aterro não recalca no GEO5, mas os campos dele não podem ficar
+    vazios: vão os da primeira camada, que não entram na conta."""
+    metodo, p = c["metodo"], s if camada else c["camadas"][0]
+    if metodo == "eoed":                                     # ν é obrigatório no GEO5; com Eoed dado ele não entra no recalque
+        g = t.grupo(w, "Settlement - oedometric modulus")
+        t.digitar(t.campos(g)[0], p.get("nu", POISSON))
+        if "curva" in p:
+            if c["adensamento"]:
+                raise G.ErroGeo5("O GEO5 não aceita a curva oedométrica junto com a análise de adensamento")
+            _curva(t, w, g, p["curva"])
+        else:                                                # Eoed pode já ter vindo do Slope Stability
+            f = t.campos(g)[-1]
+            lido = t.lido(f)
+            if not isinstance(lido, float) or abs(lido - p["Eoed"] / 1000) > 1e-4 * p["Eoed"]:
+                t.digitar(f, p["Eoed"] / 1000)
+    elif metodo == "C":
+        _valores(t, w, "Settlement - compression constant", [p["C"]])
+    elif metodo == "Cc":
+        _valores(t, w, "Settlement - compression index", [p["Cc"], p["e0"]])
+    elif metodo == "soft":
+        _valores(t, w, "Settlement- soft soil", [p["lam"]])
+    elif metodo == "dmt":
+        _valores(t, w, "Settlement - constrained modulus", [p["M"] / 1000])
+    elif metodo == "nen":
+        titulo, sec = "Settlement - NEN (Buismann, Ladd)", c["secundario"]
+        t.escolher(_listas(t, t.grupo(w, titulo))[0], 1 if sec else 0)
+        _valores(t, w, titulo, [p["Cc"], p["e0"], p["Cr"], _sigma_p(p)] + ([p["Car"], p["Ca"], p["tp"], p["ts"]] if sec else []))
+    else:
+        titulo = "settlement - Janbu"
+        t.escolher(_listas(t, t.grupo(w, titulo))[0], JANBU.index(p["janbu"]))
+        v = [p["m_j"]]
+        if p["janbu"] == "cohesionless":
+            v.append(p["j"])
+        elif p["janbu"].startswith("oc_"):
+            v += [_sigma_p(p), p["mr"]]
+        _valores(t, w, titulo, v)
     z = t.grupo(w, "Settlement - influence zone computation")
     if z is not None:
         t.digitar(t.campos(z)[0], s["m"] if camada else 0.1)        # o aterro não recalca: m dele só preenche o campo
@@ -244,9 +318,11 @@ def preencher_solo(t, w, c, s, camada):
     if k is not None:
         dentro = camada and c["adensamento"]["topo"] <= c["camadas"].index(s) < c["adensamento"]["base"]
         modo = 0 if not dentro else 1 if "k" in s else 2
-        t.escolher(t.visiveis("TEnvDropDown", k)[0], modo)
+        t.escolher(_listas(t, k)[0], modo)
         if modo:
-            t.digitar(t.campos(k)[0], s["k"] if modo == 1 else s["cv"])
+            t.digitar(t.campos(t.grupo(w, "Consolidation"))[0], s["k"] if modo == 1 else s["cv"])
+        if t.grupo(w, "Consolidation - settlement") is not None:     # com k, o GEO5 tira cv = k·Eoed/γw deste módulo
+            _valores(t, w, "Consolidation - settlement", [POISSON, s["cv"] * GAMA_W / s["k"] / 1000 if modo == 1 else 10.0])
 
 
 def sobrecarga(t, q):
@@ -371,6 +447,11 @@ def rodar(c, pasta, pasta_exe=None, log=print):
     dest.mkdir(parents=True, exist_ok=True)
     if any(et["na"] and not c["na"] for et in c["etapas"]):
         raise G.ErroGeo5("O preenchimento do GEO5 precisa do nível d'água já na etapa 1 quando uma etapa seguinte tem água")
+    if any("curva" in q for q in c["camadas"]) and c["adensamento"]:
+        raise G.ErroGeo5("O GEO5 não aceita a curva oedométrica junto com a análise de adensamento")
+    for q in c["camadas"]:                                       # recusa antes de abrir o GEO5
+        if "OCR" in q:
+            _sigma_p(q)
     xml = dest / "perfil.xml"
     perfil_xml.gerar({**c, "etapas": c["etapas"][:1]}, xml)
     kw = {"pasta": pasta_exe} if pasta_exe else {}

@@ -390,6 +390,9 @@ class Geo5:
         else:
             raise ErroGeo5("Não achei o OK do quadro Data to paste")
         time.sleep(2)
+        q = self._visivel("TMsgBox")                 # projeto já preenchido: "changed, save it?"
+        if q is not None and q.window_text() == "Question":
+            self._responder(q, ("No",))
         self._esperar_pronto()
 
     def reducao_passivo(self, coef):

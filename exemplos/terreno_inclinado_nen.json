@@ -40,10 +40,10 @@
    "Cc": 0.25,
    "e0": 1.0,
    "Cr": 0.04,
-   "pre_modo": "OCR",
-   "OCR": 1.5,
+   "pre_modo": "sigma_p",
    "Ca": 0.008,
-   "Car": 0.002
+   "Car": 0.002,
+   "sigma_p": 36
   },
   {
    "nome": "Areia argilosa",
@@ -52,10 +52,10 @@
    "Cc": 0.05,
    "e0": 0.6,
    "Cr": 0.01,
-   "pre_modo": "OCR",
-   "OCR": 2,
+   "pre_modo": "sigma_p",
    "Ca": 0.001,
-   "Car": 0.0005
+   "Car": 0.0005,
+   "sigma_p": 170
   }
  ],
  "solos_aterro": [
