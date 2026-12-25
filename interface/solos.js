@@ -6,7 +6,7 @@ const SO = {
   C: ["C", "Compression constant (logaritmo natural)"], C10: ["C10", "Compression constant 10 (logaritmo decimal)"], Cc: ["Cc", "Compression index"], e0: ["e0", "Initial void ratio"], Cr: ["Cr", "Recompression index"],
   OCR: ["OCR", "Overconsolidation ratio. 1 = normalmente adensado."], sigma_p: ["σp (kPa)", "Preconsolidation pressure"], Ca: ["Cα", "Index of secondary compression"], Car: ["Cαr", "Overconsolidation index of secondary compression"],
   lam: ["λ", "Modified compression index"], M: ["MDMT (MPa)", "Constrained modulus"], mv: ["mv (1/MPa)", "Coefficient of volume compressibility"], m_j: ["m: módulo de Janbu", "Janbu modulus"], mr: ["mr: recompressão", "Janbu modulus of recompression"],
-  j: ["j: expoente de tensão", "Stress exponent"], k: ["k (m/dia)", "Coefficient of permeability"], cv: ["cv (m²/dia)", "Coefficient of consolidation"] };
+  j: ["j: expoente de tensão", "Stress exponent"], k: ["k (m/dia)", "Coefficient of permeability"], cv: ["cv (m²/dia)", "Coefficient of consolidation"], ch: ["ch (m²/dia)", "Adensamento horizontal, para os drenos. Vazio: igual ao cv."] };
 const MODOS = { eoed_modo: ["Informar", [["Eoed", "Eoed"], ["Edef", "Edef e ν"], ["curva", "curva oedométrica"]]], c_modo: ["Informar", [["C", "C"], ["C10", "C10"]]], lam_modo: ["Informar", [["lam", "λ"], ["Cc", "Cc e e"]]],
   m_modo: ["Informar", [["M", "MDMT"], ["mv", "mv"]]], pre_modo: ["Pré-adensamento", [["OCR", "OCR"], ["sigma_p", "σp"]]], cv_modo: ["Adensamento", [["k", "permeabilidade k"], ["cv", "cv"]]], janbu: ["Tipo de solo de Janbu", null] };
 function camposSolo(caso, s) {
@@ -20,7 +20,8 @@ function camposSolo(caso, s) {
   else if (m === "soft") l.push(...(md("lam_modo", "lam") === "lam" ? ["lam"] : ["Cc", "e0"]));
   else if (m === "dmt") l.push(md("m_modo", "M"));
   else if (m === "janbu") { const t = md("janbu", "sand"); l.push("m_j"); if (t === "cohesionless") l.push("j"); if (t.startsWith("oc_")) { l.push("mr"); pre(); } }
-  if (caso.adensamento?.ativo) { const t = md("cv_modo", "k"); l.push(t); if (t === "k" && !(m === "eoed" && s.eoed_modo !== "curva")) l.push("Eoed"); }
+  if (caso.adensamento?.ativo) { const t = md("cv_modo", "k"); l.push(t); if (t === "k" && !(m === "eoed" && s.eoed_modo !== "curva")) l.push("Eoed"); if (caso.etapas.some((e) => e.drenos?.length)) l.push("ch"); }
+  if (caso.secundario?.ativo && m !== "nen") l.push("Ca");
   return l;
 }
 function blocoSolo(caso, s, i, cat) {

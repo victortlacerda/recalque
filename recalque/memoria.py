@@ -5,8 +5,8 @@ import math
 import time
 from pathlib import Path
 
-from .calculo import GAMA_W, cv_medio
-from .caso import DRENAGEM, JANBU, METODOS, SOBRECARGAS, ZONAS
+from .calculo import GAMA_W, cv_medio, dados_talude
+from .caso import DRENAGEM, DRENOS, MALHAS, JANBU, METODOS, SOBRECARGAS, ZONAS
 from .croquis import br
 from .documento import Documento, para_docx, para_html, para_latex, para_pdf
 
@@ -14,6 +14,7 @@ REFS = [
     "BOUSSINESQ, J. **Application des potentiels à l'étude de l'équilibre et du mouvement des solides élastiques**. Paris: Gauthier-Villars, 1885.",
     "DAS, B. M. **Advanced soil mechanics**. 3. ed. London: Taylor & Francis, 2008.",
     "FINE SPOL. S R. O. **GEO5 2024**: online help. Praha: Fine, 2024. Disponível em: https://www.finesoftware.eu/help/geo5/en/."]
+REF_HAN = "HAN, J. **Principles and practice of ground improvement**. Hoboken: Wiley, 2015."
 REF_METODO = {
     "nen": "NEDERLANDS NORMALISATIE-INSTITUUT. **NEN 6740**: geotechniek, TGB 1990, basiseisen en belastingen. Delft: NNI, 1991.",
     "janbu": "JANBU, N. Soil compressibility as determined by oedometer and triaxial tests. In: EUROPEAN CONFERENCE ON SOIL MECHANICS AND FOUNDATION ENGINEERING, 3., 1963, Wiesbaden. **Proceedings** [...]. Essen: DGEG, 1963. v. 1, p. 19-25.",
@@ -121,6 +122,10 @@ def props(c, s):
         out.append(("m estrutural", br(s["m"])))
     if c["adensar"]:
         out.append(("cv (m²/dia)", pot(s["cv"])))
+        if any(e["drenos"] for e in c["etapas"]):
+            out.append(("ch (m²/dia)", pot(s["ch"])))
+    if c["secundario"] and m != "nen":
+        out.append(("Cα", br(s["Ca"], 4)))
     return out
 
 
@@ -177,6 +182,9 @@ def documento(c, r, figs, geo=None, comp=None):
         for s in q["sobrecargas"]:
             un = "kN" if s["tipo"] == "concentrated" else "kPa"
             t.append(f"{s['nome']}, {SOBRECARGAS[s['tipo']]}: {br(s['q'])}" + (f" a {br(s['q2'])}" if "q2" in s else "") + f" {un}, x = {br(s['x'])}" + (f" a {br(s['x'] + s['l'])}" if "l" in s else "") + " m" + (f", b = {br(s['b'])} m" if "b" in s else ""))
+        for s in q["drenos"]:
+            t.append(f"{s['nome']}, {DRENOS[s['tipo']]}, malha {MALHAS[s['malha']]}, b = {br(s['b'])} m, lp = {br(s['lp'])} m, x = {br(s['x'])} a {br(s['x'] + s['l'])} m, "
+                     + (f"d = {br(s['d'], 3)} m" if "d" in s else f"fita de {br(s['bp'] * 100, 1)} cm por {br(s['tp'] * 1000, 1)} mm"))
         lin.append([str(q["n"]), q["nome"], "; ".join(t) or "sem carga nova"] + ([br(q["duracao"], 0) + " dias" if q["duracao"] else "–", ("rampa linear" if q["carga"] == "linear" else "no início") if q["n"] > 1 and not q["final"] else "–"] if c["adensar"] else []))
     d.tab(["Etapa", "Descrição", "Cargas novas"] + (["Duração", "Aplicação"] if c["adensar"] else []), lin, titulo="Etapas de construção")
     # ------------------------------------------------------------ 3
@@ -243,18 +251,38 @@ def documento(c, r, figs, geo=None, comp=None):
         cv, H = cv_medio(c, f["x"])
         hd = H / 2 if a["drenagem"] == "ambos" else H
         d.h(1, "Adensamento no tempo")
+        w0 = f["tempo"]
         d.p(f"Adensam as camadas {', '.join(s['nome'] for s in c['camadas'][a['topo']:a['base']])}; a água sai {DRENAGEM[a['drenagem']]}. As outras camadas recalcam assim que a carga entra.")
         d.eq(r"c_v=\frac{k\,E_{oed}}{\gamma_w}\qquad T_v=\frac{c_v\,t}{H_d^2}\qquad T_c=\frac{c_v\,t_c}{H_d^2}\qquad M=(2m+1)\frac{\pi}{2}")
         d.p("Grau médio de adensamento durante a rampa de carga (Tv ≤ Tc) e depois dela (Tv > Tc):")
         d.eq(r"U=\frac{T_v}{T_c}\left\{1-\frac{2}{T_v}\sum\frac{1}{M^4}\left[1-e^{-M^2T_v}\right]\right\}")
         d.eq(r"U=1-\frac{2}{T_c}\sum\frac{1}{M^4}\left[e^{M^2T_c}-1\right]e^{-M^2T_v}")
         d.eq(rf"c_v={pot(cv, 3, True)}" + rf"\ m^2/dia\qquad H={tx(H)}\ m\qquad H_d={tx(hd)}\ m")
+        if w0["drenos"]:
+            d.h(2, "Drenos verticais")
+            d.p("Os drenos somam o adensamento radial Ur (HAN, 2015), com o tempo contado da entrada de cada carga ou da instalação do dreno, o que vier depois:")
+            d.eq(r"U_r=1-e^{-8T_h/F(n)}\qquad T_h=\frac{c_h\,t}{d_e^2}\qquad F(n)=\frac{n^2}{n^2-1}\ln n-\frac{3n^2-1}{4n^2}\qquad n=\frac{d_e}{d_w}")
+            d.eq(r"U_{v,r}=1-(1-U_v)(1-U_r)")
+            for q in w0["drenos"]:
+                g = q["dado"]
+                d.p(f"{q['nome']}: malha {MALHAS[g['malha']]}, de = {'1,05' if g['malha'] == 'triangular' else '1,13'}·b = {br(q['de'], 3)} m; dw = {br(q['dw'], 4)} m"
+                    + (", de 2(bp + tp)/π" if g["tipo"] != "areia" else "") + f"; n = {br(q['n'], 1)}; F(n) = {br(q['F'], 3)}; ch = {pot(w0['ch'])} m²/dia.")
+                if q["lamb"] < 1:
+                    d.p(f"Os drenos entram {br(q['L'])} m na camada de {br(w0['H'])} m, sem atravessá-la, e o grau é reduzido com λ = L/H = {br(q['lamb'], 3)}:")
+                    d.eq(r"U=\lambda\,U_{v,r}+(1-\lambda)\,U_v")
+            d.p("Não entram o amolgamento em volta do dreno (smear) nem a resistência do poço, como no GEO5.")
         lin, t = [], 0.0
         for q, w in zip(c["etapas"][1:], f["etapas"][1:]):
             t += q["duracao"]
             lin.append([str(q["n"]), q["nome"], "–" if q["final"] else br(t, 0), "–" if q["final"] else br(cv * t / hd ** 2, 3), br(w["U"] * 100, 1), br(w["s"] * 1000, 1)])
         d.tab(["Etapa", "Descrição", "Tempo (dias)", "Tv", "U (%)", "Recalque (mm)"], lin, "U é a média da camada, com cada carga contada a partir da etapa em que entrou.", "Adensamento no furo de maior recalque")
         d.img(figs["tempo"], "Recalque no tempo, furo de maior recalque")
+    if c["secundario"] and c["metodo"] != "nen":
+        q = c["secundario"]
+        d.h(1, "Adensamento secundário")
+        d.p(f"O GEO5 só calcula o recalque secundário no método NEN. Aqui ele é só deste cálculo e não entra na conferência com o GEO5. A partir de tp = {br(q['tp'], 0)} dias, até ts = {br(q['ts'], 0)} dias, cada camada que recebeu carga soma:")
+        d.eq(r"s_{i,d}=C_\alpha\,h_i\,\log\frac{t}{t_p}")
+        d.p(f"No furo de maior recalque ele vale **{br(e['s_sec2'] * 1000, 1)} mm** até ts, e o recalque sem ele é {br((e['s'] - e['s_sec2']) * 1000, 1)} mm.")
     # ------------------------------------------------------------ 6
     d.h(1, "Resultados ao longo do terreno")
     d.img(figs["bacia"], "Bacia de recalque por etapa")
@@ -270,7 +298,11 @@ def documento(c, r, figs, geo=None, comp=None):
             d.img(arq, leg, "GEO5 2024, Fine")
         d.tab(["Grandeza", "Este cálculo", "GEO5", "Diferença"], [[x["nome"], br(x["app"], x["casas"]), br(x["geo5"], x["casas"]), x["txt"]] for x in comp["linhas"]], comp["nota"], "Este cálculo × GEO5")
         d.p("**Os dois cálculos conferem dentro da tolerância.**" if comp["confere"] else "**Há diferença acima da tolerância: " + "; ".join(comp["fora"]) + ".**")
-    refs = REFS + ([REF_METODO[c["metodo"]]] if c["metodo"] in REF_METODO else [])
+    tal = dados_talude(c)
+    if tal:
+        d.h(1, "Verificação que falta: ruptura do aterro")
+        d.p(f"Esta memória trata só do recalque. A ruptura global do aterro na condição não drenada, logo depois de lançado, tem de ser verificada à parte, por exemplo no app de estabilidade de taludes, com H = {br(tal['H'])} m, face 1V:{br(tal['n'])}H e, na argila mole, c' = Su e φ' = 0.")
+    refs = REFS + ([REF_HAN] if any(q["drenos"] for q in c["etapas"]) else []) + ([REF_METODO[c["metodo"]]] if c["metodo"] in REF_METODO else [])
     d.referencias(sorted(refs))
     return d
 

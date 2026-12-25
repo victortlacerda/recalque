@@ -69,6 +69,13 @@ function blocoCarga(i, j, q) {
     (q.tipo === "rectangular" ? entrada("Largura b (m)", c + "b", "Width, na direção perpendicular ao desenho") : "") + entrada(conc ? "Força F (kN)" : q.tipo === "trapezoidal" ? "q1 (kPa)" : "q (kPa)", c + "q", "Magnitude") +
     (q.tipo === "trapezoidal" ? entrada("q2 (kPa)", c + "q2", "Magnitude no fim do trecho") : "") + entrada("Cota z (m)", c + "z", "Vazio: na superfície (on terrain).") + "</div></div>";
 }
+function blocoDreno(i, j, q) {
+  const c = `etapas.${i}.drenos.${j}.`;
+  return `<div class="sob"><button type="button" class="fechar" data-tirar="etapas.${i}.drenos.${j}" aria-label="remover área de drenos">×</button><div class="campos">` +
+    entrada("Nome", c + "nome", "", "text") + escolha("Tipo de dreno", c + "tipo", { "": "escolha", ...cat.drenos }, "Drain parameters, Type") + escolha("Malha", c + "malha", { "": "escolha", ...cat.malhas }, "Placement", false) + entrada("Espaçamento b (m)", c + "b", "Drain distance") +
+    entrada("x de início da área (m)", c + "x", "Area origin") + entrada("Comprimento da área (m)", c + "l", "Area length") + entrada("Comprimento vertical lp (m)", c + "lp", "Vertical length, medido a partir do topo") + entrada("Cota z do topo (m)", c + "z", "Vazio: na superfície desta etapa (on terrain).") +
+    (q.tipo === "areia" ? entrada("Diâmetro d (m)", c + "d", "Drain diameter") : q.tipo ? entrada("Largura da fita bp (m)", c + "bp", "Plastic drain width") + entrada("Espessura da fita tp (mm)", c + "tp", "Plastic drain thickness") : "") + "</div></div>";
+}
 function mostrarEtapas() {
   const ad = caso.adensamento.ativo, n = caso.etapas.length;
   $("etapas").innerHTML = caso.etapas.map((e, i) => {
@@ -81,12 +88,14 @@ function mostrarEtapas() {
         entrada("x do eixo (m)", c + "aterro.xc") + entrada("Largura da crista (m)", c + "aterro.crista") + entrada("Cota da crista z (m)", c + "aterro.cota") + entrada("Talude esquerdo 1 : n", c + "aterro.ne", "n na horizontal para 1 na vertical") + entrada("Talude direito 1 : n", c + "aterro.nd") +
         (f === "bermas" ? entrada("Cota da berma z (m)", c + "aterro.zb") + entrada("Largura da berma (m)", c + "aterro.lb") : "")) + "</div>" : "") +
       `<h2>Sobrecargas <small>Surcharge</small></h2>${(e.sobrecargas || []).map((q, j) => blocoCarga(i, j, q)).join("")}<button type="button" data-mais-carga="${i}">+ sobrecarga</button>` +
+      (ad && !fim ? `<h2>Drenos verticais <small>Vertical drains</small></h2>${(e.drenos || []).map((q, j) => blocoDreno(i, j, q)).join("")}<button type="button" data-mais-dreno="${i}">+ área de drenos</button>` : "") +
       `<div class="campos">${entrada("Nível d'água nesta etapa (m)", c + "na", "Water. Vazio: igual ao da etapa anterior.", "text")}</div></fieldset>`;
   }).join("");
 }
 $("etapas").addEventListener("click", (e) => {
-  const mais = e.target.closest("[data-mais-carga]"), fig = e.target.closest("[data-aterro] button");
-  if (mais) { const l = caso.etapas[mais.dataset.maisCarga].sobrecargas ??= []; l.push({ tipo: "strip", nome: `q${Number(mais.dataset.maisCarga) + 2}.${l.length + 1}` }); }
+  const dren = e.target.closest("[data-mais-dreno]"), mais = e.target.closest("[data-mais-carga]"), fig = e.target.closest("[data-aterro] button");
+  if (dren) { const l = caso.etapas[dren.dataset.maisDreno].drenos ??= []; l.push({ nome: `Drenos ${Number(dren.dataset.maisDreno) + 2}.${l.length + 1}`, tipo: "", malha: "" }); mostrarSolos(); }
+  else if (mais) { const l = caso.etapas[mais.dataset.maisCarga].sobrecargas ??= []; l.push({ tipo: "strip", nome: `q${Number(mais.dataset.maisCarga) + 2}.${l.length + 1}` }); }
   else if (fig) {
     const i = Number(fig.closest("[data-aterro]").dataset.aterro), et = caso.etapas[i], id = fig.dataset.id;
     if (!id) delete et.aterro;
@@ -110,7 +119,7 @@ function arrumar() {                                       // com adensamento, a
   caso.etapas.forEach((e, i) => { e.final = !!caso.adensamento.ativo && i === caso.etapas.length - 1; });
 }
 function condicoes() {
-  $("campo-percentual").hidden = caso.zona !== "percentual"; $("campos-adens").hidden = !caso.adensamento.ativo; $("bloco-sec").hidden = caso.metodo !== "nen"; $("campos-sec").hidden = !caso.secundario.ativo;
+  $("campo-percentual").hidden = caso.zona !== "percentual"; $("campos-adens").hidden = !caso.adensamento.ativo; $("dica-sec").textContent = caso.metodo === "nen" ? "O GEO5 calcula o secundário neste método (NEN, Buismann e Ladd), e a conferência o inclui." : "O GEO5 só calcula o secundário no método NEN. Neste método ele é só do cálculo manual (Cα·h·log t/tp), aparece separado e fica fora da conferência com o GEO5."; $("campos-sec").hidden = !caso.secundario.ativo;
 }
 function abrir(c) {
   caso = structuredClone(c); tUI = null;
@@ -175,7 +184,20 @@ function mostrarResultado(r) {
   h += `<table><tr><th>Etapa</th><th>recalque (mm)</th><th>em x (m)</th><th>zona (m)</th>${temU ? "<th>adensamento U</th>" : ""}</tr>${E.map((e) => `<tr><td>${e.n}: ${esc(e.nome)}</td><td>${br(mm(e.s_max), 1)}</td><td>${br(e.x_max)}</td><td>${br(e.zona_max)}</td>${temU ? `<td>${e.U == null ? "–" : br(e.U * 100, 1) + " %"}</td>` : ""}</tr>`).join("")}</table>`;
   if (V.length) h += `<table><tr><th>Limite do projeto</th><th>calculado</th><th>admissível</th><th></th></tr>${V.map((v) => `<tr><td>${esc(v.nome)}</td><td>${fmt(v, v.valor)}</td><td>${fmt(v, v.limite)}</td><td>${situacao(v.ok)}</td></tr>`).join("")}</table>`;
   if (F.p.length > 1) h += `<details><summary>Tensões no furo de maior recalque, x = ${br(F.x)} m</summary>` + grafico({ curvas: [{ nome: "σz: acréscimo da carga", x: F.sz, y: F.p, cor: CORES[0] }, { nome: caso.zona === "percentual" ? `${br(caso.percentual, 0)} % de σor` : "m · σor", x: F.lim, y: F.p, cor: CORES[1], tr: "6 4" }], xr: [0, Math.max(...F.sz, ...F.lim) * 1.05 || 1], yr: [0, F.p.at(-1)], nx: "tensão (kPa)", ny: "profundidade (m)", H: 260, ponto: { x: Math.max(...F.sz), y: F.p[F.sz.indexOf(Math.max(...F.sz))], t: `${br(Math.max(...F.sz), 1)} kPa` } }) + `<p class="dica">O solo deforma onde σz passa da linha tracejada, até ${br(F.zona)} m de profundidade.</p></details>`;
-  $("resultado").innerHTML = h;
+  if (E.some((e) => e.s_sec2 > 0)) h += `<p class="dica">Só cálculo manual, somado no quadro: secundário de ${E.filter((e) => e.s_sec2 > 0).map((e) => `${br(mm(e.s_sec2), 1)} mm na etapa ${e.n}`).join(", ")}. O GEO5 não o calcula neste método.</p>`;
+  $("dica-tp").textContent = r.t95 ? `Com estes dados, 95 % do primário leva ${br(r.t95, 0)} dias.` : "";
+  $("resultado").innerHTML = h; mostrarRuptura(r.taludes);
+}
+
+// ---------------------------------------------------------------- ruptura não drenada: leva ao app de taludes
+function mostrarRuptura(t) {
+  $("ruptura").hidden = !t; if (!t) return;
+  $("ruptura").innerHTML = `<div class="vista-topo"><b>Falta verificar a ruptura do aterro</b><span class="dica">condição não drenada, com Su</span></div>
+  <p>Este app calcula só o recalque. Em solo mole, a ruptura global costuma mandar logo depois de lançar o aterro, antes de a argila adensar. Calcule o fator de segurança no app de estabilidade de taludes com estes dados:</p>
+  <table><tr><th>Camada</th><th>espessura (m)</th><th>γ (kN/m³)</th><th>c' (kPa)</th><th>φ' (°)</th></tr>${t.camadas.map((q) => `<tr><td>${esc(q.nome)}</td><td>${q.h == null ? "até o fundo" : br(q.h)}</td><td>${br(q.gamma)}</td>${q.mole ? "<td><b>Su</b></td><td><b>0</b></td>" : "<td>c'</td><td>φ'</td>"}</tr>`).join("")}</table>
+  <p>Altura H = ${br(t.H)} m, face 1V:${br(t.n)}H, fundo do modelo k_fundo = ${br(t.k_fundo, 1)}. Na argila mole, escreva a resistência não drenada <b>Su no campo c' e 0 no campo φ'</b>; Su vem do ensaio de palheta ou do CPTu, já corrigida.</p>
+  <p>${cat.taludes ? '<button type="button" id="abrir-taludes" class="principal">Abrir o app de taludes</button> ' : ""}<a href="https://github.com/victortlacerda/estabilidade-taludes" target="_blank" rel="noopener">estabilidade-taludes no GitHub</a></p><p id="msg-taludes" class="dica"></p>`;
+  if (cat.taludes) $("abrir-taludes").onclick = async () => { try { await api("/api/taludes", {}); $("msg-taludes").textContent = "Abrindo em outra janela do navegador."; } catch (e) { $("msg-taludes").textContent = e.message; } };
 }
 
 // ---------------------------------------------------------------- execução

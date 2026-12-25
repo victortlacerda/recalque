@@ -1,0 +1,111 @@
+{
+ "nome": "Aterro sobre argila mole com drenos verticais",
+ "obra": "Exemplo com valores ilustrativos",
+ "autor": "",
+ "metodo": "nen",
+ "zona": "percentual",
+ "percentual": 10,
+ "adensamento": {
+  "ativo": true,
+  "topo": 1,
+  "base": 1,
+  "drenagem": "ambos"
+ },
+ "secundario": {
+  "ativo": true,
+  "tp": 730,
+  "ts": 18250
+ },
+ "x_min": -40,
+ "x_max": 40,
+ "terreno": 0,
+ "na": 0,
+ "incompressivel": -12,
+ "camadas": [
+  {
+   "nome": "Argila mole",
+   "espessura": 8,
+   "gamma": 15,
+   "gamma_sat": 15,
+   "Cc": 0.8,
+   "e0": 2.0,
+   "Cr": 0.1,
+   "pre_modo": "OCR",
+   "OCR": 1.3,
+   "Ca": 0.012,
+   "Car": 0.002,
+   "cv_modo": "cv",
+   "cv": 0.003,
+   "ch": null
+  },
+  {
+   "nome": "Areia",
+   "gamma": 19,
+   "gamma_sat": 20,
+   "Cc": 0.02,
+   "e0": 0.6,
+   "Cr": 0.005,
+   "pre_modo": "OCR",
+   "OCR": 1,
+   "Ca": 0,
+   "Car": 0,
+   "cv_modo": "cv",
+   "cv": 1
+  }
+ ],
+ "solos_aterro": [
+  {
+   "nome": "Aterro",
+   "gamma": 18,
+   "gamma_sat": 19
+  }
+ ],
+ "etapas": [
+  {
+   "nome": "Drenos e aterro de 3 m",
+   "aterro": {
+    "solo": "Aterro",
+    "forma": "trapezio",
+    "xc": 0,
+    "crista": 12,
+    "cota": 3,
+    "ne": 2,
+    "nd": 2
+   },
+   "duracao": 60,
+   "carga": "linear",
+   "drenos": [
+    {
+     "nome": "Geodrenos",
+     "tipo": "geodreno",
+     "malha": "triangular",
+     "x": -12,
+     "l": 24,
+     "z": 0,
+     "lp": 8,
+     "b": 1.5,
+     "bp": 0.1,
+     "tp": 4
+    }
+   ]
+  },
+  {
+   "nome": "6 meses de espera",
+   "duracao": 180
+  },
+  {
+   "nome": "2 anos",
+   "duracao": 490
+  },
+  {
+   "nome": "Recalque total",
+   "final": true
+  }
+ ],
+ "furos": {
+  "padrao": "exact",
+  "n": 20
+ },
+ "s_pos": 150,
+ "s_pos_etapa": 4
+}

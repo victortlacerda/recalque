@@ -40,11 +40,12 @@
       <label>Saída da água<select data-a="drenagem" id="drenagem"></select><span class="dica">Water outflow. Para os dois lados, o caminho de drenagem é metade da espessura.</span></label>
     </div>
     <div id="bloco-sec">
-      <h2>Recalque secundário <small>NEN</small></h2>
+      <h2>Adensamento secundário <small>Secondary settlement</small></h2>
       <label class="linha"><input type="checkbox" data-s="ativo"> Somar a compressão secundária</label>
+      <p class="dica" id="dica-sec"></p>
       <div class="campos" id="campos-sec">
-        <label>tp: fim do adensamento primário<input data-s="tp" type="number" step="any"></label>
-        <label>ts: tempo do recalque secundário<input data-s="ts" type="number" step="any"><span class="dica">Na mesma unidade de tp.</span></label>
+        <label>tp: fim do adensamento primário (dias)<input data-s="tp" type="number" step="any"><span class="dica" id="dica-tp"></span></label>
+        <label>ts: até quando somar o secundário (dias)<input data-s="ts" type="number" step="any"><span class="dica">Vida útil da obra, contada do início da primeira carga.</span></label>
       </div>
     </div>
   </div>
@@ -116,6 +117,7 @@
   <div class="vista"><div class="vista-topo"><b>Vista 3D</b><span class="dica">arraste para girar, roda para aproximar</span></div><canvas id="v3d"></canvas></div>
   <div class="vista"><div class="vista-topo"><b>Seção</b><span class="dica">digite as medidas em verde direto no desenho</span></div><div id="secao"></div></div>
   <div class="vista"><div class="vista-topo"><b>Resultado do cálculo manual</b><span id="veredito"></span></div><div id="resultado"></div></div>
+  <div class="vista" id="ruptura" hidden></div>
 </section>
 </main>
 <script src="vista3d.js"></script><script src="solos.js"></script><script src="desenho.js"></script><script src="app.js"></script>

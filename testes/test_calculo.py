@@ -138,3 +138,38 @@ if __name__ == "__main__":
                 ruim += 1
                 print("FALHA", n, e)
     sys.exit(bool(ruim))
+
+
+def test_drenos_verticais_por_conta_direta():
+    e = json.loads((RAIZ / "exemplos" / "aterro_argila_mole.json").read_text(encoding="utf-8"))
+    e["etapas"][0]["drenos"] = [{"malha": "triangular", "tipo": "geodreno", "x": -10, "l": 20, "z": 0, "lp": 4.5, "b": 1.5, "bp": 0.1, "tp": 4}]
+    c = C.normalizar(e)
+    w = K.tempo_adensamento(c, 0.0)
+    q, cv = w["drenos"][0], 1e-5 * 1000 / 10
+    dw, de = 2 * 0.104 / math.pi, 1.05 * 1.5
+    n = de / dw
+    F = n * n / (n * n - 1) * math.log(n) - (3 * n * n - 1) / (4 * n * n)
+    uh = 1 - math.exp(-8 * cv * 100 / de ** 2 / F)
+    assert q["lamb"] == 1 and abs(K.grau_dreno(w, q, 100) - uh) < 1e-12
+    uv = K.grau(cv * 100 / 2.25 ** 2, 0)
+    assert abs(K.grau_total(w, 100, 0, 0) - (1 - (1 - uv) * (1 - uh))) < 1e-12
+    e["etapas"][0]["drenos"][0]["lp"] = 2.25                       # meia camada: média entre com e sem dreno
+    w = K.tempo_adensamento(C.normalizar(e), 0.0)
+    assert abs(K.grau_total(w, 100, 0, 0) - (0.5 * (1 - (1 - uv) * (1 - uh)) + 0.5 * uv)) < 1e-12
+
+
+def test_secundario_so_do_calculo_manual():
+    e = json.loads((RAIZ / "exemplos" / "aterro_argila_mole.json").read_text(encoding="utf-8"))
+    base = K.calcular(C.normalizar(e))["etapas"][-1]["s_max"]
+    e["secundario"] = {"ativo": True, "tp": 1000, "ts": 10000}
+    e["camadas"][0]["Ca"], e["camadas"][1]["Ca"] = 0.01, 0
+    r = K.calcular(C.normalizar(e))["etapas"][-1]
+    assert abs(r["s_max"] - base - 0.01 * 4.5) < 2e-3 and abs(r["s_geo5"] - base) < 1e-9
+
+
+def test_etapas_do_manual_11_como_o_geo5():
+    """GEO5 2024 rodado neste computador: 29,2; 113,7; 311,7 e 350,7 mm."""
+    e = json.loads((RAIZ / "exemplos" / "aterro_argila_mole.json").read_text(encoding="utf-8"))
+    r = K.calcular(C.normalizar(e))["etapas"][1:]
+    for q, g in zip(r, (29.2, 113.7, 311.7, 350.7)):
+        assert abs(q["s_geo5"] * 1000 / g - 1) < 0.01

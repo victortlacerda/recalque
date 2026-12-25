@@ -22,6 +22,8 @@ JANBU = {"cohesionless": "solo não coesivo (expoente j)", "coarse": "solo gross
          "oc_sand": "areia e silte sobreadensados", "cohesive": "solo coesivo (j = 0)", "oc_cohesive": "solo coesivo sobreadensado"}
 SOBRECARGAS = {"strip": "faixa (strip)", "trapezoidal": "trapezoidal (trapezoidal)", "rectangular": "retangular (rectangular)",
                "concentrated": "concentrada (concentrated)"}
+MALHAS = {"triangular": "triangular", "quadrada": "quadrada (square)"}
+DRENOS = {"geodreno": "geodreno, fita plástica (Plastic drains)", "areia": "dreno de areia (Sand drains)"}
 DRENAGEM = {"ambos": "para cima e para baixo", "cima": "só para cima", "baixo": "só para baixo"}
 
 
@@ -145,6 +147,9 @@ def solo(s, onde, c, aterro=False):
             d["k"] = p("k", "a permeabilidade k (m/dia)")
             E = d.get("Eoed") or (num(s, "Eoed", onde, positivo=True, rotulo="Eoed (MPa), usado em cv = k·Eoed/γw") * 1000)
             d["cv"] = E * d["k"] / GAMA_W
+        d["ch"] = opc(s, "ch", onde, positivo=True, rotulo="ch (m²/dia)") or d["cv"]      # vazio: igual ao cv
+    if c["secundario"] and m != "nen":
+        d["Ca"] = num(s, "Ca", onde, minimo=0.0, rotulo="Cα (0 se a camada não tem recalque secundário)")
     return d
 
 
@@ -168,7 +173,7 @@ def normalizar(e):
     c["adensar"] = bool(ad.get("ativo"))
     sc = e.get("secundario") or {}
     c["secundario"] = None
-    if c["metodo"] == "nen" and sc.get("ativo"):
+    if sc.get("ativo"):
         c["secundario"] = {k: num(sc, k, "recalque secundário", positivo=True, rotulo=r) for k, r in (("tp", "o tempo tp do fim do primário"), ("ts", "o tempo ts"))}
         if c["secundario"]["ts"] <= c["secundario"]["tp"]:
             raise ErroCaso("recalque secundário: ts tem de ser maior que tp")
@@ -212,7 +217,7 @@ def normalizar(e):
     c["solos_aterro"] = [solo(s, f"solo de aterro {i + 1}", c, True) for i, s in enumerate(e.get("solos_aterro") or [])]
     if {s["nome"] for s in c["solos_aterro"]} & {d["nome"] for d in cams}:
         raise ErroCaso("um solo de aterro tem o mesmo nome de uma camada; use nomes diferentes")
-    c["etapas"] = [{"n": 1, "nome": "Tensões iniciais", "aterros": [], "sobrecargas": [], "na": c["na"], "duracao": 0.0, "carga": "inicio", "final": False}]
+    c["etapas"] = [{"n": 1, "nome": "Tensões iniciais", "aterros": [], "sobrecargas": [], "drenos": [], "superficie": c["terreno"], "na": c["na"], "duracao": 0.0, "carga": "inicio", "final": False}]
     sup, na = c["terreno"], c["na"]
     ets = e.get("etapas") or []
     if not ets:
@@ -247,6 +252,7 @@ def normalizar(e):
             if d["x"] < x0 or d["x"] + d.get("l", 0) > x1:
                 raise ErroCaso(f"{os_}: passa dos limites do modelo")
             et["sobrecargas"].append(d)
+        et["drenos"] = [dreno(v, f"{on}, drenos {j}", f"Drenos {i}.{j}", x0, x1) for j, v in enumerate(q.get("drenos") or [], 1)] if c["adensar"] else []
         if q.get("na") not in (None, "", []):
             na = linha(q["na"], f"{on}, nível d'água", x0, x1)
         et["na"] = na
@@ -256,6 +262,9 @@ def normalizar(e):
             raise ErroCaso(f"{on}: forma de aplicação da carga desconhecida")
         et["duracao"] = num(q, "duracao", on, positivo=True, rotulo="a duração (dias)") if c["adensar"] and not et["final"] else 0.0
         c["etapas"].append(et)
+    faixas = sorted((v["x"], v["x"] + v["l"]) for t in c["etapas"] for v in t["drenos"])
+    if any(b[0] < a[1] - 1e-9 for a, b in zip(faixas, faixas[1:])):
+        raise ErroCaso("drenos verticais: duas áreas de drenos se sobrepõem em x")
     c["adensamento"] = None
     if c["adensar"]:
         a = {"topo": int(num(ad, "topo", "adensamento", padrao=1, minimo=1)) - 1, "base": int(num(ad, "base", "adensamento", padrao=1, minimo=1)),
@@ -278,6 +287,27 @@ def normalizar(e):
     if c["s_pos_etapa"] and c["s_pos_etapa"] >= len(c["etapas"]):
         raise ErroCaso("critérios: a etapa de referência do recalque depois da obra tem de vir antes da última")
     return c
+
+
+def dreno(q, onde, nome, x0, x1):
+    d = {"nome": str(q.get("nome") or nome), "malha": q.get("malha") or "", "tipo": q.get("tipo") or "", "z": None if q.get("z") in (None, "") else round(num(q, "z", onde), 2),
+         "x": round(num(q, "x", onde, rotulo="o x de início da área"), 2)}
+    if d["malha"] not in MALHAS:
+        raise ErroCaso(f"{onde}: escolha a malha dos drenos")
+    if d["tipo"] not in DRENOS:
+        raise ErroCaso(f"{onde}: escolha o tipo de dreno")
+    for k, r in (("l", "o comprimento da área"), ("lp", "o comprimento vertical lp"), ("b", "o espaçamento b")):
+        d[k] = round(num(q, k, onde, positivo=True, rotulo=r), 2)
+    if d["tipo"] == "areia":
+        d["d"] = num(q, "d", onde, positivo=True, rotulo="o diâmetro d (m)")
+    else:
+        d["bp"], d["tp"] = num(q, "bp", onde, positivo=True, rotulo="a largura da fita bp (m)"), num(q, "tp", onde, positivo=True, rotulo="a espessura da fita tp (mm)") / 1000
+    if d["x"] < x0 or d["x"] + d["l"] > x1:
+        raise ErroCaso(f"{onde}: a área passa dos limites do modelo")
+    dw = d["d"] if d["tipo"] == "areia" else 2 * (d["bp"] + d["tp"]) / math.pi
+    if (1.05 if d["malha"] == "triangular" else 1.13) * d["b"] <= 1.5 * dw:
+        raise ErroCaso(f"{onde}: o espaçamento b é pequeno demais para o tamanho do dreno")
+    return d
 
 
 def forma_aterro(at, sup, onde, x0, x1):

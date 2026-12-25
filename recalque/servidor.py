@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import math
+import subprocess
+import sys
 import threading
 import traceback
 import webbrowser
@@ -14,6 +16,7 @@ from . import calculo, caso as C, fluxo
 
 RAIZ = Path(__file__).resolve().parent.parent
 INTERFACE = RAIZ / "interface"
+TALUDES = RAIZ.parent / "estabilidade-taludes" / "programa_geo5.py"        # app vizinho, para a ruptura do aterro
 TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png",
          ".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
          ".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8"}
@@ -33,7 +36,7 @@ def limpo(o):
 
 
 def catalogo():
-    return {"metodos": C.METODOS, "zonas": C.ZONAS, "janbu": C.JANBU, "sobrecargas": C.SOBRECARGAS, "drenagem": C.DRENAGEM}
+    return {"metodos": C.METODOS, "zonas": C.ZONAS, "janbu": C.JANBU, "sobrecargas": C.SOBRECARGAS, "drenagem": C.DRENAGEM, "malhas": C.MALHAS, "drenos": C.DRENOS, "taludes": TALUDES.is_file()}
 
 
 def croqui(caso):
@@ -41,7 +44,7 @@ def croqui(caso):
     c = C.normalizar(caso)
     return {"x_min": c["x_min"], "x_max": c["x_max"], "terreno": c["terreno"], "na": c["na"], "inc": c["incompressivel"],
             "camadas": [{"nome": s["nome"], "base": s.get("base")} for s in c["camadas"]],
-            "etapas": [{"n": e["n"], "aterros": [{**a, "nome": c["solos_aterro"][a["solo"]]["nome"]} for a in e["aterros"]], "sobrecargas": e["sobrecargas"]} for e in c["etapas"]]}
+            "etapas": [{"n": e["n"], "aterros": [{**a, "nome": c["solos_aterro"][a["solo"]]["nome"]} for a in e["aterros"]], "sobrecargas": e["sobrecargas"], "drenos": e["drenos"], "superficie": e["superficie"]} for e in c["etapas"]]}
 
 
 def resumo(caso):
@@ -51,8 +54,8 @@ def resumo(caso):
     e = f["etapas"][-1]
     z = max(1.35 * e["zona"], 0.5)
     k = [i for i, p in enumerate(f["zt"] - f["zm"]) if p <= z]
-    return {"ok": r["ok"], "xs": r["xs"], "verificacoes": r["verificacoes"],
-            "etapas": [{q: t[q] for q in ("n", "nome", "s", "s_max", "x_max", "zona_max", "zona", "U")} for t in r["etapas"]],
+    return {"t95": calculo.tempo_para(c, r) if c["adensamento"] else None, "taludes": calculo.dados_talude(c), "ok": r["ok"], "xs": r["xs"], "verificacoes": r["verificacoes"],
+            "etapas": [{q: t[q] for q in ("n", "nome", "s", "s_max", "x_max", "zona_max", "zona", "U", "s_sec2")} for t in r["etapas"]],
             "furo": {"x": f["x"], "p": [float(f["zt"] - f["zm"][i]) for i in k], "so": [float(f["so"][i]) for i in k], "sz": [float(e["sz"][i]) for i in k],
                      "lim": [float(f["lim"][i]) for i in k], "zona": e["zona"]}}
 
@@ -119,6 +122,11 @@ class Tratador(BaseHTTPRequestHandler):
                 return self._json(croqui(d["caso"]))
             if u == "/api/calcular":
                 return self._json(resumo(d["caso"]))
+            if u == "/api/taludes":
+                if not TALUDES.is_file():
+                    return self._json({"erro": "O app estabilidade-taludes não está na pasta ao lado desta"}, 404)
+                subprocess.Popen([sys.executable, str(TALUDES)], cwd=TALUDES.parent, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+                return self._json({"ok": True})
             if u == "/api/executar":
                 C.normalizar(d["caso"])
                 with TRAVA:

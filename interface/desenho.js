@@ -47,6 +47,13 @@ function secao(m) {
     }
   }));
   s += `<polyline points="${P(sup)}" fill="none" stroke="#5d4037" stroke-width="1.6"/>`;
+  // drenos verticais
+  m.etapas.forEach((e) => (e.drenos || []).forEach((q, j) => {
+    const id = `etapas.${e.n - 2}.drenos.${j}.`, N = Math.max(2, Math.min(40, Math.floor(q.l / q.b) + 1)), za = (x) => q.z ?? zem(e.superficie, x);
+    for (let i = 0; i < N; i++) { const x = q.x + q.l * i / (N - 1); s += `<line x1="${px(x)}" y1="${pz(za(x))}" x2="${px(x)}" y2="${pz(za(x) - q.lp)}" stroke="#00695c" stroke-width="1.3" stroke-dasharray="5 2"/>`; }
+    const zf = pz(za(q.x) - q.lp);
+    caixa(id + "b", px(q.x + q.l / 2), pz(za(q.x + q.l / 2) - q.lp) + 13, `${q.nome}: espaçamento b (m)`, "b ", 62); caixa(id + "lp", px(q.x) - 34, (pz(za(q.x)) + zf) / 2, `${q.nome}: comprimento vertical lp (m)`, "lp ", 66);
+  }));
   // sobrecargas
   m.etapas.forEach((e) => e.sobrecargas.forEach((q, j) => {
     const id = `etapas.${e.n - 2}.sobrecargas.${j}.`, n = q.nome, l = q.l || 0, N = l ? Math.max(3, Math.min(14, Math.round(l * k / 16))) : 1, T = 24, X = [px(q.x), px(q.x + l)];

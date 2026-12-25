@@ -255,11 +255,13 @@ def secundario(s, so, dz):
 
 
 # ------------------------------------------------------------------ adensamento
-_M = (2 * np.arange(400) + 1) * math.pi / 2
+_M400 = (2 * np.arange(400) + 1) * math.pi / 2
+TERMOS_GEO5 = 6         # o GEO5 soma 6 termos da série (conferido na tabela de adensamento dele); muda só tempos muito curtos
 
 
-def grau(Tv, Tc):
+def grau(Tv, Tc, termos=400):
     """Grau médio de adensamento vertical U com carga aplicada em rampa de fator de tempo Tc (Tc = 0: instantânea)."""
+    _M = _M400[:termos]
     if Tv <= 0:
         return 0.0
     if Tc <= 0:
@@ -279,6 +281,57 @@ def cv_medio(c, x):
             H += h
             soma += h * c["camadas"][k]["cv"]
     return (soma / H if H > 0 else 0.0), H
+
+
+def diametros(q):
+    """Dreno: diâmetro equivalente dw, zona de influência de, n = de/dw e F(n) (malha triangular 1,05·b; quadrada 1,13·b)."""
+    dw = q["d"] if q["tipo"] == "areia" else 2 * (q["bp"] + q["tp"]) / math.pi
+    de = (1.05 if q["malha"] == "triangular" else 1.13) * q["b"]
+    n = de / dw
+    return dw, de, n, n * n / (n * n - 1) * math.log(n) - (3 * n * n - 1) / (4 * n * n)
+
+
+def tempo_adensamento(c, x):
+    """O que o adensamento usa no furo x: cv, ch, espessura H, percurso Hd e os drenos que passam ali."""
+    a = c["adensamento"]
+    cv, H = cv_medio(c, x)
+    partes = [(zt, max(zb, zt - PROF_MAX), k) for zt, zb, k in colunas(c, x) if a["topo"] <= k < a["base"]]
+    ch = sum((t - b) * c["camadas"][k]["ch"] for t, b, k in partes) / H if H > 0 else 0.0
+    drenos, t = [], 0.0
+    for et in c["etapas"]:
+        for q in et["drenos"]:
+            if q["x"] - 1e-9 <= x <= q["x"] + q["l"] + 1e-9 and H > 0:
+                z = z_em(et["superficie"], x) if q["z"] is None else q["z"]
+                L = sum(max(0.0, min(z, a_) - max(z - q["lp"], b_)) for a_, b_, _ in partes)
+                dw, de, n, F = diametros(q)
+                drenos.append({"inicio": t, "lamb": min(1.0, L / H), "L": L, "dw": dw, "de": de, "n": n, "F": F, "nome": q["nome"], "dado": q})
+        t += et["duracao"]
+    return {"cv": cv, "ch": ch, "H": H, "hd": H / 2 if a["drenagem"] == "ambos" else H, "drenos": drenos}
+
+
+def grau_dreno(w, q, t):
+    """Grau radial Ur de um dreno depois de t dias."""
+    return 1 - math.exp(-8 * w["ch"] * t / q["de"] ** 2 / q["F"]) if t > 0 else 0.0
+
+
+def grau_total(w, t, t0, tc, termos=400):
+    """U no tempo t da carga que entrou em t0 com rampa tc: vertical, somado ao radial dos drenos e reduzido se eles não atravessam a camada."""
+    if w["hd"] <= 0 or t <= t0:
+        return 1.0 if w["hd"] <= 0 else 0.0
+    u = grau(w["cv"] * (t - t0) / w["hd"] ** 2, w["cv"] * tc / w["hd"] ** 2, termos)
+    for q in w["drenos"]:
+        ur = grau_dreno(w, q, t - max(t0, q["inicio"]))
+        u = q["lamb"] * (1 - (1 - u) * (1 - ur)) + (1 - q["lamb"]) * u
+    return u
+
+
+def secundario_ate(c, f, e, t):
+    """Recalque secundário do cálculo manual (métodos em que o GEO5 não o calcula) até o tempo t, em m: Cα·h·log(t/tp)."""
+    q = c["secundario"]
+    if not q or c["metodo"] == "nen" or t <= q["tp"]:
+        return 0.0
+    ca = np.array([c["camadas"][k]["Ca"] for k in f["cam"]])
+    return float(np.sum(np.where(e["dz"] > 0, ca * f["h"], 0.0))) * math.log10(min(t, q["ts"]) / q["tp"])
 
 
 # ------------------------------------------------------------------ análise
@@ -309,25 +362,28 @@ def analisar_furo(c, x):
         zona = float(np.max(np.where(ativo, d[1:], 0.0))) if ativo.any() else 0.0
         etapas.append({"n": et["n"], "sz": sz, "dz": dz, "eps": eps, "sec": sec, "zona": zona,
                        "s_final": float(np.sum((eps + sec) * h)), "s_prim": float(np.sum(eps * h)), "s_sec": float(np.sum(sec * h))})
-    for e in etapas:
-        e["s"] = e["s_final"]
-        e["U"] = None
+    f = {"x": x, "zt": zt, "d": d, "zm": zm, "h": h, "cam": cam, "so": so, "lim": lim, "etapas": etapas}
+    t = 0.0
+    for et, e in zip(c["etapas"], etapas):
+        t += et["duracao"]
+        e["U"], e["s"], e["s_geo5"] = None, e["s_final"], e["s_final"]
+        e["s_sec2"] = secundario_ate(c, f, e, t if c["adensamento"] and not et["final"] else math.inf)
     if c["adensamento"]:
-        _adensar(c, x, cam, h, etapas)
-    return {"x": x, "zt": zt, "d": d, "zm": zm, "h": h, "cam": cam, "so": so, "lim": lim, "etapas": etapas}
+        _adensar(c, f)
+    for e in etapas:                                       # s é o total; s_geo5 é só o que o GEO5 também calcula
+        e["s"] += e["s_sec2"]
+    return f
 
 
-def _adensar(c, x, cam, h, etapas):
-    a = c["adensamento"]
-    cv, H = cv_medio(c, x)
-    hd = H / 2 if a["drenagem"] == "ambos" else H
+def _adensar(c, f):
+    a, etapas, h, cam = c["adensamento"], f["etapas"], f["h"], f["cam"]
+    w = f["tempo"] = tempo_adensamento(c, f["x"])
     dentro = (cam >= a["topo"]) & (cam < a["base"])
     inic, t = {}, 0.0
     for et in c["etapas"][1:]:
         inic[et["n"]] = t
         t += et["duracao"] or 0.0
-    ant = 0.0
-    incr = {}
+    ant, incr = 0.0, {}
     for et, e in zip(c["etapas"][1:], etapas[1:]):
         tot = float(np.sum((e["eps"] + e["sec"])[dentro] * h[dentro]))
         incr[et["n"]], ant = tot - ant, tot
@@ -336,14 +392,13 @@ def _adensar(c, x, cam, h, etapas):
         if et["final"]:
             e["U"] = 1.0
             continue
-        fim, s = inic[et["n"]] + et["duracao"], 0.0
+        fim, s = inic[et["n"]] + et["duracao"], [0.0, 0.0]
         for et2 in c["etapas"][1:et["n"]]:
-            Tv = cv * (fim - inic[et2["n"]]) / hd ** 2 if hd > 0 else math.inf
-            Tc = cv * et2["duracao"] / hd ** 2 if et2["carga"] == "linear" and hd > 0 else 0.0
-            s += incr[et2["n"]] * grau(Tv, Tc)
+            for k, termos in enumerate((400, TERMOS_GEO5)):
+                s[k] += incr[et2["n"]] * grau_total(w, fim, inic[et2["n"]], et2["duracao"] if et2["carga"] == "linear" else 0.0, termos)
         tot = sum(incr[k] for k in incr if k <= et["n"])
-        e["U"] = s / tot if tot else 0.0
-        e["s"] = fora + s
+        e["U"] = s[0] / tot if tot else 0.0
+        e["s"], e["s_geo5"] = fora + s[0], fora + s[1]
 
 
 def calcular(c):
@@ -353,7 +408,8 @@ def calcular(c):
         ss = [f["etapas"][i]["s"] for f in fs]
         k = int(np.argmax(ss))
         dist = [(abs(ss[j + 1] - ss[j]) / (fs[j + 1]["x"] - fs[j]["x"]), fs[j]["x"], fs[j + 1]["x"]) for j in range(len(fs) - 1)]
-        etapas.append({"n": et["n"], "nome": et["nome"], "s": ss, "s_max": ss[k], "x_max": fs[k]["x"], "k_max": k,
+        etapas.append({"n": et["n"], "nome": et["nome"], "s_geo5": max(f["etapas"][i]["s_geo5"] for f in fs), "s_sec2": fs[k]["etapas"][i]["s_sec2"],
+                       "s": ss, "s_max": ss[k], "x_max": fs[k]["x"], "k_max": k,
                        "zona_max": max(f["etapas"][i]["zona"] for f in fs), "zona": [f["etapas"][i]["zona"] for f in fs],
                        "dist": max(dist) if dist else (0.0, 0.0, 0.0), "U": fs[k]["etapas"][i]["U"]})
     ult = etapas[-1]
@@ -372,8 +428,8 @@ def curva_tempo(c, r, n=70):
     """Recalque × tempo no furo de maior recalque: (t em dias, s em m, [(t, s, etapa)])."""
     f = r["furos"][r["etapas"][-1]["k_max"]]
     a = c["adensamento"]
-    cv, H = cv_medio(c, f["x"])
-    hd = H / 2 if a["drenagem"] == "ambos" else H
+    w = f["tempo"]
+    cv, hd = w["cv"], w["hd"]
     dentro = (f["cam"] >= a["topo"]) & (f["cam"] < a["base"])
     inc, t0, ant = [], 0.0, (0.0, 0.0)
     for et, e in zip(c["etapas"][1:], f["etapas"][1:]):
@@ -383,16 +439,62 @@ def curva_tempo(c, r, n=70):
         ant, t0 = v, t0 + et["duracao"]
     fim = max(t0, 1.0)
     if hd > 0 and cv > 0:
-        fim = max(fim, 2.0 * hd ** 2 / cv)              # Tv = 2: U acima de 99 %
+        fim = max(fim, min(2.0 * hd ** 2 / cv, 1e6))    # Tv = 2: U acima de 99 %
+    if c["secundario"] and c["metodo"] != "nen":
+        fim = max(fim, c["secundario"]["ts"])
     t = np.geomspace(1.0, fim, n)
     s = np.zeros_like(t)
     for i, ti in enumerate(t):
         for ini, tc, dentro_, fora in inc:
             if ti > ini:
-                s[i] += dentro_ * grau(cv * (ti - ini) / hd ** 2, cv * tc / hd ** 2) + fora * (min(1.0, (ti - ini) / tc) if tc else 1.0)
+                s[i] += dentro_ * grau_total(w, ti, ini, tc) + fora * (min(1.0, (ti - ini) / tc) if tc else 1.0)
+        s[i] += secundario_ate(c, f, f["etapas"][-1], ti)
     marcas, tt = [], 0.0
     for et, e in zip(c["etapas"][1:], f["etapas"][1:]):
         if not et["final"]:
             tt += et["duracao"]
             marcas.append((tt, e["s"], et["nome"]))
     return t, s, marcas
+
+
+def tempo_para(c, r, alvo=0.95):
+    """Dias para a camada que adensa chegar ao grau alvo no furo de maior recalque, com toda a carga desde o início (referência para tp)."""
+    w = r["furos"][r["etapas"][-1]["k_max"]]["tempo"]
+    a, b = 1e-3, 1e8
+    if w["hd"] <= 0 or grau_total(w, b, 0.0, 0.0) < alvo:
+        return None
+    for _ in range(80):
+        m = math.sqrt(a * b)
+        a, b = (m, b) if grau_total(w, m, 0.0, 0.0) < alvo else (a, m)
+    return b
+
+
+def dados_talude(c):
+    """Altura, inclinação e camadas do aterro para a verificação de ruptura não drenada no app de taludes (None sem aterro)."""
+    at = [a for e in c["etapas"] for a in e["aterros"]]
+    if not at:
+        return None
+    sup = c["etapas"][-1]["superficie"]
+    zc = max(p[1] for p in sup)
+    crista = [p[0] for p in sup if abs(p[1] - zc) < 1e-6]
+    faces = []
+    for a in at:
+        for pe, topo in ((a["pontos"][0], min(crista)), (a["pontos"][-1], max(crista))):
+            z0 = z_em(c["terreno"], pe[0])
+            if zc - z0 > 1e-6 and abs(topo - pe[0]) > 1e-6:
+                faces.append((zc - z0, abs(topo - pe[0]) / (zc - z0)))
+    if not faces:
+        return None
+    H, n = max(q[0] for q in faces), min(q[1] for q in faces)
+    x = (min(crista) + max(crista)) / 2
+    a = c["adensamento"]
+    cams = [{"nome": c["solos_aterro"][at[0]["solo"]]["nome"], "h": H, "gamma": c["solos_aterro"][at[0]["solo"]]["gamma"], "mole": False}]
+    fundo = 0.0
+    cols = colunas(c, x)
+    for i, (zt, zb, k) in enumerate(cols):
+        h = zt - zb if zt - zb < PROF_MAX else None                  # None: a camada segue até o fundo
+        mole = bool(a) and a["topo"] <= k < a["base"]
+        cams.append({"nome": c["camadas"][k]["nome"], "h": h, "gamma": c["camadas"][k]["gamma_sat"], "mole": mole})
+        if mole:
+            fundo = cols[0][0] - zb
+    return {"H": H, "n": n, "camadas": cams, "k_fundo": max(1.0, math.ceil(10 * fundo / H + 1) / 10)}

@@ -82,6 +82,13 @@ def _cargas(ax, c, ate=None, textos=True):
             if textos:
                 xm = (a["pontos"][0][0] + a["pontos"][-1][0]) / 2
                 ax.text(xm, 0.7 * z_em(a["sob"], xm) + 0.3 * z_em(a["pontos"], xm), f"{c['solos_aterro'][a['solo']]['nome']} (etapa {e['n']})", ha="center", va="center", fontsize=9, zorder=5)
+        for q in e["drenos"]:
+            for x in np.linspace(q["x"], q["x"] + q["l"], max(2, min(60, int(q["l"] / q["b"]) + 1))):
+                z = z_em(e["superficie"], x) if q["z"] is None else q["z"]
+                ax.plot([x, x], [z, z - q["lp"]], color="#00695c", lw=0.9, ls=(0, (4, 1.5)), zorder=5)
+            if textos:
+                xm = q["x"] + q["l"] / 2
+                ax.text(xm, (z_em(e["superficie"], xm) if q["z"] is None else q["z"]) - q["lp"], f"{q['nome']}: b = {br(q['b'])} m", color="#00695c", ha="center", va="top", fontsize=8.5, zorder=6, bbox=dict(fc="white", ec="none", pad=0.5, alpha=0.8))
         for s in e["sobrecargas"]:
             xa, xb = s["x"], s["x"] + s.get("l", 0)
             z = s["z"] if s["z"] is not None else z_em(e.get("superficie") or c["terreno"], (xa + xb) / 2)

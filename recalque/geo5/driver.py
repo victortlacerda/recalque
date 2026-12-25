@@ -351,13 +351,21 @@ class Geo5:
 
     # ------------------------------------------------------------------ Sheeting Design
     def copiar_dados(self):
-        """Edit > Copy data: o GEO5 guarda os dados do projeto para colar em outro módulo (o Sheeting Design não
-        importa XML; o caminho é importar no Sheeting Check, copiar e colar no Sheeting Design)."""
-        if not self._menu(["%e"], self._popup_aberto):
-            raise ErroGeo5("O menu Edit não abriu (Copy data)")
-        self.main.type_keys("{DOWN}{DOWN}{DOWN}{ENTER}", set_foreground=True)
-        time.sleep(2)
-        self._esperar_pronto()
+        """Edit > Copy data. O GEO5 guarda os dados num arquivo próprio, não na área de transferência do Windows:
+        a cópia só vale se esse arquivo mudou (com a tela ocupada a tecla se perde e o módulo colaria dados de outro)."""
+        arq = Path.home() / "AppData" / "Local" / "Fine" / "Geo5DataClipboard.2024"
+        for _ in range(3):
+            t0 = time.time()
+            if not self._menu(["%e"], self._popup_aberto):
+                raise ErroGeo5("O menu Edit não abriu (Copy data)")
+            self.main.type_keys("c", set_foreground=True)
+            while time.time() - t0 < 10:
+                if arq.exists() and arq.stat().st_mtime >= t0 - 1:
+                    time.sleep(0.7)
+                    self._esperar_pronto()
+                    return
+                time.sleep(0.3)
+        raise ErroGeo5("O GEO5 não copiou os dados (Edit > Copy data)")
 
     def _popup_aberto(self):
         """Algum menu suspenso (#32768) do GEO5 está aberto."""
@@ -371,7 +379,7 @@ class Geo5:
 
     def colar_dados_novo(self, timeout=30):
         """Edit > Paste data into new project, com todos os itens marcados (OK no quadro "Data to paste")."""
-        if not self._menu(["%e", "{DOWN}", "{DOWN}", "{DOWN}", "{DOWN}", "{ENTER}"],
+        if not self._menu(["%e", "a"],
                           lambda: self._visivel("TGeoDlgClipboardPaste") is not None):
             raise ErroGeo5("O quadro Data to paste não abriu (Edit > Paste data into new project)")
         dlg = self.app.window(class_name="TGeoDlgClipboardPaste")
