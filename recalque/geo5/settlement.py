@@ -28,6 +28,7 @@ def _n(v):
 class Tela:
     def __init__(self, g, adensar):
         self.g, self.adensar = g, adensar
+        self.dest, self.nome = None, ""
         self.n = 1
 
     # -------------------------------------------------------------- leitura da tela
@@ -74,8 +75,11 @@ class Tela:
     def erro(self):
         m = self.g._visivel("TMsgBox")
         if m is not None:
+            arq = self.dest / "mensagem_geo5.png" if self.dest else None
+            if arq:
+                foto(m.handle, arq)
             self.g._responder(m, ("OK",))
-            raise G.ErroGeo5(f"O GEO5 recusou um valor no quadro {self.nome}")
+            raise G.ErroGeo5(f"O GEO5 mostrou uma mensagem no quadro {self.nome}, etapa {self.n}" + (f"; veja {arq}" if arq else ""))
 
     # -------------------------------------------------------------- navegação
     def quadro(self, nome):
@@ -219,17 +223,22 @@ def solos(t, c):
         time.sleep(0.6)
         t.clicar(f"Edit No. {i + 1}")
         w = t.janela("TG5SoilDlgSoil")
-        nome = next((x.window_text() for x in t.visiveis("TEnvTextInputEx", w) if x.window_text() == s["nome"]), None)
-        if nome is None:
-            raise G.ErroGeo5(f"O quadro do solo {i + 1} não é o do solo {s['nome']}")
+        try:                                                 # os campos podem demorar a encher
+            t.espera(lambda: s["nome"] in [x.window_text() for x in t.visiveis("TEnvTextInputEx", w)], "nome do solo", 5)
+        except G.ErroGeo5:
+            vistos = [x.window_text() for x in t.visiveis("TEnvTextInputEx", w)]
+            raise G.ErroGeo5(f"O quadro do solo {i + 1} não é o do solo {s['nome']}; ele mostra {vistos}") from None
         preencher_solo(t, w, c, s, camada)
-        t.botao("OK", w).click()
+        next(b for b in t.visiveis("TEnvButton", w) if b.window_text().replace("&", "").strip() == "OK").click()     # "OK +" passa ao solo seguinte
         time.sleep(1.0)
         t.erro()
+        t.espera(lambda: t.g._visivel("TG5SoilDlgSoil") is None, f"o fim da edição do solo {s['nome']}")
 
 
 JANBU = ["cohesionless", "coarse", "sand", "oc_sand", "cohesive", "oc_cohesive"]          # ordem da lista Type of soil
 SIGMA_P_NORMAL = 1.0   # solo normalmente adensado (OCR = 1): o GEO5 só pede σp; qualquer σp abaixo da tensão inicial dá o mesmo recalque
+
+CA_ZERO = 1e-6         # Cα = 0 (camada sem secundário): o GEO5 recusa zero; este é o menor valor que o campo dele mostra
 
 
 def _listas(t, g):
@@ -301,7 +310,7 @@ def preencher_solo(t, w, c, s, camada):
     elif metodo == "nen":
         titulo, sec = "Settlement - NEN (Buismann, Ladd)", c["secundario"]
         t.escolher(_listas(t, t.grupo(w, titulo))[0], 1 if sec else 0)
-        _valores(t, w, titulo, [p["Cc"], p["e0"], p["Cr"], _sigma_p(p)] + ([p["Car"], p["Ca"], p["tp"], p["ts"]] if sec else []))
+        _valores(t, w, titulo, [p["Cc"], p["e0"], p["Cr"], _sigma_p(p)] + ([p["Car"] or CA_ZERO, p["Ca"] or CA_ZERO, p["tp"], p["ts"]] if sec else []))
     else:
         titulo = "settlement - Janbu"
         t.escolher(_listas(t, t.grupo(w, titulo))[0], JANBU.index(p["janbu"]))
@@ -396,7 +405,10 @@ def camada_que_adensa(t, c):
 
 
 def tempo(t, et):
-    t.quadro("Analysis")
+    p = t.painel()
+    if p is None or p.window_text() != "Analysis":
+        t.quadro("Analysis")
+    t.nome = "Analysis"
     if et["final"]:
         t.clicar("Overall settlement", classe="TEnvCheckBox")
         return
@@ -470,6 +482,7 @@ def rodar(c, pasta, pasta_exe=None, log=print):
             g.fechar()
             g = None
             t = Tela(s, False)
+            t.dest = dest
             if adensar:
                 adensamento(t)
                 t.adensar = True
@@ -483,6 +496,8 @@ def rodar(c, pasta, pasta_exe=None, log=print):
             for et in c["etapas"][1:]:
                 log(f"GEO5: etapa {et['n']}")
                 t.nova_etapa()
+                if adensar:                      # a etapa nova abre no Analysis, que não deixa sair com a duração vazia
+                    tempo(t, et)
                 for a in et["aterros"]:
                     aterro(t, a, len(c["camadas"]))
                 for q in et["sobrecargas"]:
@@ -492,8 +507,6 @@ def rodar(c, pasta, pasta_exe=None, log=print):
                 if et["na"] != na:
                     agua(t, et["na"])
                     na = et["na"]
-                if adensar:
-                    tempo(t, et)
             log("GEO5: análise")
             fotos = []
             for et in c["etapas"][-1:] if adensar else c["etapas"][1:]:

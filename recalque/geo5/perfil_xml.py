@@ -143,7 +143,8 @@ def gerar(c, destino):
         _sub(an, "AnchorsAsInfinite", Value="false")
         _sub(an, "Method", Type="{00535E85-8315-4DE4-8D03-37C68AE0E79F}", Comment="Bishop")
         _sub(an, "AnalysisType", Type="{82EA9033-8B05-47FA-80B7-C334F73D9E25}", Comment="Standard")
-        xm, zt = (c["x_min"] + c["x_max"]) / 2, max(p[1] for p in et["superficie"]) if et.get("superficie") else max(p[1] for p in c["terreno"])
+        xm = (c["x_min"] + c["x_max"]) / 2             # círculo qualquer que corte o terreno: o importador exige um, o recalque não usa
+        zt = z_em(et.get("superficie") or c["terreno"], xm)
         _sub(an, "SlipSurface", CenterX=num(xm, "Length_m"), CenterZ=num(zt + 4, "Length_m"), Radius=num(5, "Length_m"))
     ET.indent(raiz)
     ET.ElementTree(raiz).write(Path(destino), encoding="utf-8", xml_declaration=True)

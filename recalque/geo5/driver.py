@@ -118,7 +118,14 @@ class Geo5:
     def _fechar_avisos(self, msgbox=True):
         """Fecha mensagens que aparecem ao abrir. 'Restoring files' (cópias de recuperação): 'Postpone', que não
         apaga nada (podem ser arquivos do usuário). Outras mensagens: 'No'."""
-        for w in self.app.windows():
+        for k in range(4):
+            try:
+                janelas = self.app.windows()
+                break
+            except Exception:  # noqa: BLE001   (uma janela fechou durante a listagem)
+                time.sleep(0.4)
+                janelas = []
+        for w in janelas:
             try:
                 if w.is_visible() and "Restoring files" in w.window_text():
                     self._responder(w, ("Postpone", "&Postpone"))
@@ -305,7 +312,10 @@ class Geo5:
         if q.exists(timeout=3):                  # "arquivo mudou, salvar?" -> No
             txt = " ".join(c.window_text() for c in q.descendants())
             if "rror" in q.window_text() or "rror" in txt:
-                raise ErroGeo5(f"O GEO5 recusou o XML: {txt.strip()[:300]}")
+                from .foto import foto
+                foto(q.wrapper_object().handle, Path(xml).with_name("mensagem_geo5.png"))      # o texto da mensagem é desenhado
+                self._responder(q, ("OK",))
+                raise ErroGeo5(f"O GEO5 recusou o XML; a mensagem está em {Path(xml).with_name('mensagem_geo5.png')}")
             self._responder(q, ("No", "&No"))
         self._esperar_pronto()
         erro = self.app.window(class_name="TMsgBox", visible_only=True)
