@@ -521,19 +521,25 @@ def dados_talude(c):
         for pe, topo in ((a["pontos"][0], min(crista)), (a["pontos"][-1], max(crista))):
             z0 = z_em(c["terreno"], pe[0])
             if zc - z0 > 1e-6 and abs(topo - pe[0]) > 1e-6:
-                faces.append((zc - z0, abs(topo - pe[0]) / (zc - z0)))
+                livre = abs((c["x_min"] if pe[0] < topo else c["x_max"]) - pe[0])
+                faces.append((zc - z0, abs(topo - pe[0]) / (zc - z0), livre, pe[0]))
     if not faces:
         return None
     H, n = max(q[0] for q in faces), min(q[1] for q in faces)
     x = (min(crista) + max(crista)) / 2
     a = c["adensamento"]
-    cams = [{"nome": c["solos_aterro"][at[0]["solo"]]["nome"], "h": H, "gamma": c["solos_aterro"][at[0]["solo"]]["gamma"], "mole": False}]
+    cams = [{"nome": c["solos_aterro"][at[0]["solo"]]["nome"], "h": H, "gamma": c["solos_aterro"][at[0]["solo"]]["gamma"],
+             "gamma_sat": c["solos_aterro"][at[0]["solo"]]["gamma_sat"], "mole": False}]
     fundo = 0.0
     cols = colunas(c, x)
     for i, (zt, zb, k) in enumerate(cols):
         h = zt - zb if zt - zb < PROF_MAX else None                  # None: a camada segue até o fundo
         mole = bool(a) and a["topo"] <= k < a["base"]
-        cams.append({"nome": c["camadas"][k]["nome"], "h": h, "gamma": c["camadas"][k]["gamma_sat"], "mole": mole})
-        if mole:
+        cams.append({"nome": c["camadas"][k]["nome"], "h": h, "gamma": c["camadas"][k]["gamma"], "gamma_sat": c["camadas"][k]["gamma_sat"], "mole": mole})
+        if mole or (h is not None and not a):
             fundo = cols[0][0] - zb
-    return {"H": H, "n": n, "camadas": cams, "k_fundo": max(1.0, math.ceil(10 * fundo / H + 1) / 10)}
+    et = [e for e in c["etapas"] if e["aterros"]][-1]                 # a água é a da etapa em que o último aterro entra
+    xp = min(faces, key=lambda q: (q[1], -q[0]))[3]
+    return {"H": H, "n": n, "camadas": cams, "k_fundo": max(1.0, math.ceil(10 * fundo / H + 1) / 10),
+            "k_frente": max(q[2] for q in faces) / H, "k_tras": (max(crista) - min(crista)) / H,
+            "na_pe": None if et["na"] is None else z_em(c["terreno"], xp) - z_em(et["na"], xp), "sobrecarga": any(e["sobrecargas"] for e in c["etapas"])}

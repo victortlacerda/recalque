@@ -28,7 +28,7 @@ Valor que falta vira mensagem de erro. O programa não adota número no lugar.
 
 Recalque próprio do aterro e escavação (Earth cut).
 
-A ruptura do aterro na condição não drenada também não sai daqui. Abaixo do resultado o app mostra os dados prontos e um botão para o [app de estabilidade de taludes](https://github.com/victortlacerda/estabilidade-taludes): lá a argila mole entra com Su no campo c' e 0 no campo φ'.
+A ruptura do aterro na condição não drenada também não sai daqui. Abaixo do resultado o app mostra os dados e um botão que abre o [app de estabilidade de taludes](https://github.com/victortlacerda/estabilidade-taludes) já preenchido com a geometria, as camadas, os pesos e o nível d'água do aterro. As duas pastas precisam estar lado a lado. Falta só preencher a resistência: na argila mole, Su no campo c' (o φ' já vai 0); nas outras camadas, c' e φ'. Se o caso tem sobrecarga, ela também é digitada lá.
 
 ## Testes
 

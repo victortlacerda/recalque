@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import subprocess
 import sys
 import threading
@@ -12,11 +13,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from . import calculo, caso as C, fluxo
+from . import calculo, caso as C, fluxo, taludes
 
 RAIZ = Path(__file__).resolve().parent.parent
 INTERFACE = RAIZ / "interface"
-TALUDES = RAIZ.parent / "estabilidade-taludes" / "programa_geo5.py"        # app vizinho, para a ruptura do aterro
 TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".png": "image/png",
          ".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
          ".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8"}
@@ -36,7 +36,7 @@ def limpo(o):
 
 
 def catalogo():
-    return {"metodos": C.METODOS, "zonas": C.ZONAS, "janbu": C.JANBU, "sobrecargas": C.SOBRECARGAS, "drenagem": C.DRENAGEM, "malhas": C.MALHAS, "drenos": C.DRENOS, "taludes": TALUDES.is_file()}
+    return {"metodos": C.METODOS, "zonas": C.ZONAS, "janbu": C.JANBU, "sobrecargas": C.SOBRECARGAS, "drenagem": C.DRENAGEM, "malhas": C.MALHAS, "drenos": C.DRENOS, "taludes": (taludes.PASTA / "talude" / "servidor.py").is_file()}
 
 
 def croqui(caso):
@@ -58,6 +58,11 @@ def resumo(caso):
             "etapas": [{q: t[q] for q in ("n", "nome", "s", "s_max", "x_max", "zona_max", "zona", "U", "s_sec2")} for t in r["etapas"]],
             "furo": {"x": f["x"], "p": [float(f["zt"] - f["zm"][i]) for i in k], "so": [float(f["so"][i]) for i in k], "sz": [float(e["sz"][i]) for i in k],
                      "lim": [float(f["lim"][i]) for i in k], "zona": e["zona"]}}
+
+
+def abrir_taludes(projeto):
+    subprocess.Popen([sys.executable, taludes.__file__], cwd=taludes.PASTA, env={**os.environ, taludes.VARIAVEL: json.dumps(projeto)},
+                     creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
 
 
 def _rodar(d):
@@ -123,9 +128,12 @@ class Tratador(BaseHTTPRequestHandler):
             if u == "/api/calcular":
                 return self._json(resumo(d["caso"]))
             if u == "/api/taludes":
-                if not TALUDES.is_file():
+                if not (taludes.PASTA / "talude" / "servidor.py").is_file():
                     return self._json({"erro": "O app estabilidade-taludes não está na pasta ao lado desta"}, 404)
-                subprocess.Popen([sys.executable, str(TALUDES)], cwd=TALUDES.parent, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+                t = calculo.dados_talude(C.normalizar(d["caso"]))
+                if not t:
+                    return self._json({"erro": "Este caso não tem aterro"}, 400)
+                abrir_taludes(taludes.projeto(t, d["caso"].get("nome") or ""))
                 return self._json({"ok": True})
             if u == "/api/executar":
                 C.normalizar(d["caso"])

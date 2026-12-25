@@ -175,6 +175,16 @@ def test_etapas_do_manual_11_como_o_geo5():
         assert abs(q["s_geo5"] * 1000 / g - 1) < 0.005
 
 
+def test_dados_para_o_app_de_taludes():
+    from recalque import taludes
+    ler = lambda n: K.dados_talude(C.normalizar(json.loads((RAIZ / "exemplos" / f"{n}.json").read_text(encoding="utf-8"))))
+    p = taludes.projeto(ler("aterro_argila_mole_drenos"), "x")
+    assert (p["H"], p["n_unico"], p["q"], p["zw_pe"], p["zw_crista"]) == (3.0, 2.0, 0.0, 0.0, 3.0)
+    assert [(q["espessura"], q["gamma_sat"], q["c"], q["phi"]) for q in p["camadas"][:3]] == [(3.0, 19.0, None, None), (4.0, 15.0, None, 0.0), (4.0, 15.0, None, 0.0)]
+    assert abs(sum(q["espessura"] for q in p["camadas"]) - p["H"] * (1 + p["k_fundo"])) < 1e-6
+    assert taludes.projeto(ler("bermas_e_sobrecarga"))["q"] == ""
+
+
 def test_exemplos_como_no_geo5():
     """GEO5 2024 rodado pelo programa em 25/12/2026: recalque (mm) e zona de influência (m) da última etapa."""
     for nome, s, zona in (("bermas_e_sobrecarga", 850.8, 12.0), ("placa_e_faixa_janbu", 208.7, 17.06)):
