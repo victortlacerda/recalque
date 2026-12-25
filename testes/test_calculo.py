@@ -160,11 +160,11 @@ def test_drenos_verticais_por_conta_direta():
 
 def test_secundario_so_do_calculo_manual():
     e = json.loads((RAIZ / "exemplos" / "aterro_argila_mole.json").read_text(encoding="utf-8"))
-    base = K.calcular(C.normalizar(e))["etapas"][-1]["s_max"]
+    b = K.calcular(C.normalizar(e))["etapas"][-1]
     e["secundario"] = {"ativo": True, "tp": 1000, "ts": 10000}
     e["camadas"][0]["Ca"], e["camadas"][1]["Ca"] = 0.01, 0
     r = K.calcular(C.normalizar(e))["etapas"][-1]
-    assert abs(r["s_max"] - base - 0.01 * 4.5) < 2e-3 and abs(r["s_geo5"] - base) < 1e-9
+    assert abs(r["s_max"] - b["s_max"] - 0.01 * 4.5) < 2e-3 and abs(r["s_geo5"] - b["s_geo5"]) < 1e-9
 
 
 def test_etapas_do_manual_11_como_o_geo5():
@@ -172,7 +172,22 @@ def test_etapas_do_manual_11_como_o_geo5():
     e = json.loads((RAIZ / "exemplos" / "aterro_argila_mole.json").read_text(encoding="utf-8"))
     r = K.calcular(C.normalizar(e))["etapas"][1:]
     for q, g in zip(r, (29.2, 113.7, 311.7, 350.7)):
-        assert abs(q["s_geo5"] * 1000 / g - 1) < 0.01
+        assert abs(q["s_geo5"] * 1000 / g - 1) < 0.005
+
+
+def test_exemplos_como_no_geo5():
+    """GEO5 2024 rodado pelo programa em 25/12/2026: recalque (mm) e zona de influência (m) da última etapa."""
+    for nome, s, zona in (("bermas_e_sobrecarga", 850.8, 12.0), ("placa_e_faixa_janbu", 208.7, 17.06)):
+        q = K.calcular(C.normalizar(json.loads((RAIZ / "exemplos" / f"{nome}.json").read_text(encoding="utf-8"))))["etapas"][-1]
+        assert abs(q["s_geo5"] * 1000 / s - 1) < 0.002 and abs(q["zona_geo5"] - zona) < 0.05
+
+
+def test_sigma_p_menor_que_a_tensao_inicial():
+    """No manual o trecho é normalmente adensado; o GEO5 soma Cr·log(σp/σor), negativo, e Cc até σor."""
+    s = {"Cc": 0.8, "Cr": 0.1, "e0": 2.0, "sigma_p": 26.0}
+    a, g = (K.deformacao("nen", s, 40.0, 50.0, v) for v in (False, True))
+    assert abs(a - 0.8 / 3 * math.log10(90 / 40)) < 1e-12
+    assert abs(g - (0.1 * math.log10(26 / 40) + 0.8 * math.log10(90 / 26)) / 3) < 1e-12
 
 
 def test_carga_em_linha_e_o_limite_da_faixa_estreita():

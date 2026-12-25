@@ -8,7 +8,7 @@
  "adensamento": {
   "ativo": true,
   "topo": 1,
-  "base": 1,
+  "base": 2,
   "drenagem": "ambos"
  },
  "secundario": {
@@ -23,8 +23,8 @@
  "incompressivel": -12,
  "camadas": [
   {
-   "nome": "Argila mole",
-   "espessura": 8,
+   "nome": "Argila mole superior",
+   "espessura": 4,
    "gamma": 15,
    "gamma_sat": 15,
    "Cc": 0.8,
@@ -37,6 +37,22 @@
    "cv": 0.003,
    "ch": null,
    "sigma_p": 26
+  },
+  {
+   "nome": "Argila mole inferior",
+   "espessura": 4,
+   "gamma": 15,
+   "gamma_sat": 15,
+   "Cc": 0.8,
+   "e0": 2.0,
+   "Cr": 0.1,
+   "pre_modo": "sigma_p",
+   "Ca": 0.012,
+   "Car": 0.002,
+   "cv_modo": "cv",
+   "cv": 0.003,
+   "ch": null,
+   "sigma_p": 45
   },
   {
    "nome": "Areia",

@@ -23,8 +23,11 @@ O Copy data não usa a área de transferência do Windows. Ele grava `AppData\Lo
 
 ## Diferenças que aparecem na comparação
 
-- **Pré-adensamento**: o GEO5 só recebe σp em kPa, um valor por solo. Com OCR maior que 1 o cálculo manual funciona, mas a conferência no GEO5 pede que se troque por σp. Com OCR = 1 o programa informa σp = 1 kPa, abaixo da tensão inicial, que dá o recalque do solo normalmente adensado.
-- **Secundário**: o GEO5 só o calcula no método NEN. Nos outros, a parcela é só do cálculo manual e fica fora da comparação.
+- **σz no topo da fatia**: o GEO5 toma σz no topo de cada fatia e σor no meio dela, e interpola a zona de influência entre os meios. A conclusão vem dos números: com essa conta o app repete os recalques do GEO5 com diferença de até 1,5 % (casos isolados de Janbu: 113,9 × 114,9; 148,6 × 149,1; 113,6 × 112,0 mm) e de até 0,2 % nos outros. O cálculo manual toma σz no meio da fatia. Fatias mais finas reduzem a diferença.
+- **Pré-adensamento**: o GEO5 só recebe σp em kPa, um valor por solo. Com OCR maior que 1 o cálculo manual funciona, mas a conferência no GEO5 pede que se troque por σp.
+- **σp menor que a tensão inicial σor**: o GEO5 aplica a fórmula de dois trechos mesmo assim e soma recalque, como se o solo ainda não tivesse adensado sob o próprio peso. O cálculo manual trata o trecho como normalmente adensado e avisa. Dividir a camada resolve. Na tabela de comparação o app repete a conta do GEO5.
+- **OCR = 1**: por causa disso o programa informa Cr = Cc (ou mr = m em Janbu), e σp deixa de influir.
+- **Secundário**: o GEO5 só o calcula no método NEN. Nos outros, a parcela é só do cálculo manual e fica fora da comparação. Com adensamento, ele não entra antes de tp, e a tabela do GEO5 cresce em linha reta de tp a ts; a memória usa o logaritmo do tempo. Cα = 0 não é aceito: vai 0,000001.
 - **Curva oedométrica**: o GEO5 não a oferece com a análise de adensamento ligada.
 - **Série do adensamento**: o GEO5 soma 6 termos, verificado na tabela dele. A comparação usa 6; a memória usa 400.
 - **Adensamento por k**: cv = k·Eoed/γw, com γw = 10 kN/m³. Fora do método oedométrico o GEO5 pede esse Eoed num grupo à parte (Consolidation - settlement).

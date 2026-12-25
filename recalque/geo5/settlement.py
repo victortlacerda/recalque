@@ -236,7 +236,7 @@ def solos(t, c):
 
 
 JANBU = ["cohesionless", "coarse", "sand", "oc_sand", "cohesive", "oc_cohesive"]          # ordem da lista Type of soil
-SIGMA_P_NORMAL = 1.0   # solo normalmente adensado (OCR = 1): o GEO5 só pede σp; qualquer σp abaixo da tensão inicial dá o mesmo recalque
+SIGMA_P_NORMAL = 1.0   # OCR = 1: o GEO5 só pede σp e aplica a fórmula de dois trechos mesmo com σp < σor. Com Cr = Cc (ou mr = m) σp sai da conta
 
 CA_ZERO = 1e-6         # Cα = 0 (camada sem secundário): o GEO5 recusa zero; este é o menor valor que o campo dele mostra
 
@@ -310,7 +310,7 @@ def preencher_solo(t, w, c, s, camada):
     elif metodo == "nen":
         titulo, sec = "Settlement - NEN (Buismann, Ladd)", c["secundario"]
         t.escolher(_listas(t, t.grupo(w, titulo))[0], 1 if sec else 0)
-        _valores(t, w, titulo, [p["Cc"], p["e0"], p["Cr"], _sigma_p(p)] + ([p["Car"] or CA_ZERO, p["Ca"] or CA_ZERO, p["tp"], p["ts"]] if sec else []))
+        _valores(t, w, titulo, [p["Cc"], p["e0"], p["Cr"] if "sigma_p" in p else p["Cc"], _sigma_p(p)] + ([p["Car"] or CA_ZERO, p["Ca"] or CA_ZERO, p["tp"], p["ts"]] if sec else []))
     else:
         titulo = "settlement - Janbu"
         t.escolher(_listas(t, t.grupo(w, titulo))[0], JANBU.index(p["janbu"]))
@@ -318,7 +318,7 @@ def preencher_solo(t, w, c, s, camada):
         if p["janbu"] == "cohesionless":
             v.append(p["j"])
         elif p["janbu"].startswith("oc_"):
-            v += [_sigma_p(p), p["mr"]]
+            v += [_sigma_p(p), p["mr"] if "sigma_p" in p else p["m_j"]]
         _valores(t, w, titulo, v)
     z = t.grupo(w, "Settlement - influence zone computation")
     if z is not None:

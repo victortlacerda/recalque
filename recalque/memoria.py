@@ -5,7 +5,7 @@ import math
 import time
 from pathlib import Path
 
-from .calculo import GAMA_W, cv_medio, dados_talude
+from .calculo import GAMA_W, camadas_sob_pre, cv_medio, dados_talude
 from .caso import DRENAGEM, DRENOS, MALHAS, JANBU, METODOS, SOBRECARGAS, ZONAS
 from .croquis import br
 from .documento import Documento, para_docx, para_html, para_latex, para_pdf
@@ -222,9 +222,13 @@ def documento(c, r, figs, geo=None, comp=None):
         d.eq(q)
     if c["metodo"] == "nen":
         d.p("Se a tensão final não passa de σp, vale só a parcela com Cr até a tensão final; em solo normalmente adensado, só a parcela com Cc.")
+        for nome, sp, som in camadas_sob_pre(c, r):
+            d.p(f"Na camada {nome}, σp = {br(sp, 1)} kPa é menor que a tensão inicial, que chega a {br(som, 1)} kPa. Este cálculo trata esse trecho como normalmente adensado; o GEO5 soma recalque nele. Dividir a camada, com um σp para cada parte, evita a diferença.")
         if c["secundario"]:
             d.p(f"O recalque secundário é somado com tp = {br(c['secundario']['tp'], 0)} e ts = {br(c['secundario']['ts'], 0)}, na mesma unidade de tempo:")
             d.eq(r"s_{i,d}=C_\alpha\,h_i\,\log\frac{t_s}{t_p}")
+            if c["adensamento"]:
+                d.p("Nas etapas com tempo menor que ts entra só a parte já ocorrida, log(t/tp)/log(ts/tp); antes de tp ela é zero.")
     d.eq(r"s=\sum s_i")
     # ------------------------------------------------------------ 4
     d.h(1, "Cálculo no furo de maior recalque")

@@ -54,7 +54,7 @@ def resumo(caso):
     e = f["etapas"][-1]
     z = max(1.35 * e["zona"], 0.5)
     k = [i for i, p in enumerate(f["zt"] - f["zm"]) if p <= z]
-    return {"t95": calculo.tempo_para(c, r) if c["adensamento"] else None, "taludes": calculo.dados_talude(c), "ok": r["ok"], "xs": r["xs"], "verificacoes": r["verificacoes"],
+    return {"t95": calculo.tempo_para(c, r) if c["adensamento"] else None, "taludes": calculo.dados_talude(c), "sob_pre": calculo.camadas_sob_pre(c, r), "ok": r["ok"], "xs": r["xs"], "verificacoes": r["verificacoes"],
             "etapas": [{q: t[q] for q in ("n", "nome", "s", "s_max", "x_max", "zona_max", "zona", "U", "s_sec2")} for t in r["etapas"]],
             "furo": {"x": f["x"], "p": [float(f["zt"] - f["zm"][i]) for i in k], "so": [float(f["so"][i]) for i in k], "sz": [float(e["sz"][i]) for i in k],
                      "lim": [float(f["lim"][i]) for i in k], "zona": e["zona"]}}

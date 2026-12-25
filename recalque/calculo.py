@@ -196,8 +196,10 @@ def eoed_da_curva(curva, s1, s2):
     return (s2 - s1) / de if de > 0 else math.inf
 
 
-def deformacao(metodo, s, so, dz):
-    """Deformação vertical primária da fatia. so: σor efetiva; dz: acréscimo que comprime o solo."""
+def deformacao(metodo, s, so, dz, literal=False):
+    """Deformação vertical primária da fatia. so: σor efetiva; dz: acréscimo que comprime o solo.
+    Com σp menor que σor o solo é tratado como normalmente adensado. O GEO5 aplica a fórmula de dois trechos mesmo assim e soma
+    recalque; literal=True repete essa conta, só para a comparação (conferido em 25/12/2026)."""
     if dz <= 0:
         return 0.0
     r = (so + dz) / so if so > 0 else math.inf
@@ -211,7 +213,7 @@ def deformacao(metodo, s, so, dz):
     if metodo == "nen":
         sp = pre_adensamento(s, so)
         k = 1 / (1 + s["e0"])
-        if sp <= so:
+        if sp <= so and not (literal and s.get("sigma_p") is not None):
             return s["Cc"] * k * math.log10(r)
         if so + dz <= sp:
             return s["Cr"] * k * math.log10(r)
@@ -233,7 +235,7 @@ def deformacao(metodo, s, so, dz):
             return math.log(r) / m
         sp, mr = pre_adensamento(s, so), s["mr"]
         f = (lambda a, b, mm: (math.sqrt(b) - math.sqrt(a)) / (5 * mm)) if t == "oc_sand" else (lambda a, b, mm: math.log(b / a) / mm)
-        if sp <= so:
+        if sp <= so and not (literal and s.get("sigma_p") is not None):
             return f(so, so + dz, m)
         if so + dz <= sp:
             return f(so, so + dz, mr)
@@ -336,6 +338,10 @@ def secundario_ate(c, f, e, t):
 
 
 # ------------------------------------------------------------------ análise
+def fundo_zona(c, x, zt):
+    return min(PROF_MAX, zt - z_em(c["incompressivel"], x)) if c["incompressivel"] else PROF_MAX
+
+
 def analisar_furo(c, x):
     """Todas as etapas de um furo. Devolve as fatias e, por etapa, σz, zona de influência, deformação e recalque."""
     zt, d = fatias(c, x)
@@ -351,23 +357,32 @@ def analisar_furo(c, x):
     etapas, ps = [], []
     for et in c["etapas"]:
         ps = ps + parcelas(c, et) if et["n"] > 1 else []
-        sz = sigma_z(ps, x, zm)
-        if et["na"] is not None and et["na"] != c["na"]:
-            sz = sz + geostatica(c, x, zm, et["na"]) - so       # rebaixamento: acréscimo de tensão efetiva
-        ativo = np.cumsum(sz <= lim + 1e-9) == 0 if c["zona_continua"] else sz > lim
-        dz = np.where(ativo, sz - lim if c["zona"] == "estrutural" else sz, 0.0)
-        eps = np.array([deformacao(c["metodo"], c["camadas"][k], a, b) for k, a, b in zip(cam, so, dz)])
-        sec = np.zeros_like(eps)
-        if c["metodo"] == "nen":
-            sec = np.array([secundario(c["camadas"][k], a, b) for k, a, b in zip(cam, so, dz)])
-        zona = float(np.max(np.where(ativo, d[1:], 0.0))) if ativo.any() else 0.0
-        etapas.append({"n": et["n"], "sz": sz, "dz": dz, "eps": eps, "sec": sec, "zona": zona,
-                       "s_final": float(np.sum((eps + sec) * h)), "s_prim": float(np.sum(eps * h)), "s_sec": float(np.sum(sec * h))})
+        agua = geostatica(c, x, zm, et["na"]) - so if et["na"] is not None and et["na"] != c["na"] else 0.0       # rebaixamento: acréscimo de tensão efetiva
+        e = {"n": et["n"]}
+        # "": este cálculo, σz no meio da fatia; "_g": como o GEO5, σz no topo da fatia (conferido em 25/12/2026), só para a comparação
+        for suf, z in (("", zm), ("_g", zt - np.maximum(d[:-1], 1e-6))):
+            sz = sigma_z(ps, x, z) + agua
+            ativo = np.cumsum(sz <= lim + 1e-9) == 0 if c["zona_continua"] else sz > lim
+            dz = np.where(ativo, sz - lim if c["zona"] == "estrutural" else sz, 0.0)
+            eps = np.array([deformacao(c["metodo"], c["camadas"][k], a, b, bool(suf)) for k, a, b in zip(cam, so, dz)])
+            sec = np.zeros_like(eps)
+            if c["metodo"] == "nen":
+                sec = np.array([secundario(c["camadas"][k], a, b) for k, a, b in zip(cam, so, dz)])
+            zona = float(np.max(np.where(ativo, d[1:], 0.0))) if ativo.any() else 0.0
+            if suf and ativo.any():                     # o GEO5 interpola a zona entre os meios das fatias
+                u = int(np.nonzero(ativo)[0][-1])
+                if u + 1 < len(h) and lim[u + 1] > sz[u + 1]:
+                    a, b = float(sz[u] - lim[u]), float(lim[u + 1] - sz[u + 1])
+                    zona = min(float(zt - zm[u] + (zm[u] - zm[u + 1]) * a / (a + b)), fundo_zona(c, x, zt))
+            e.update({"sz" + suf: sz, "dz" + suf: dz, "eps" + suf: eps, "sec" + suf: sec, "zona" + suf: zona,
+                      "s_final" + suf: float(np.sum((eps + sec) * h)), "s_sec" + suf: float(np.sum(sec * h))})
+        e["s_prim"] = float(np.sum(e["eps"] * h))
+        etapas.append(e)
     f = {"x": x, "zt": zt, "d": d, "zm": zm, "h": h, "cam": cam, "so": so, "lim": lim, "etapas": etapas}
     t = 0.0
     for et, e in zip(c["etapas"], etapas):
         t += et["duracao"]
-        e["U"], e["s"], e["s_geo5"] = None, e["s_final"], e["s_final"]
+        e["U"], e["s"], e["s_geo5"] = None, e["s_final"], e["s_final_g"]
         e["s_sec2"] = secundario_ate(c, f, e, t if c["adensamento"] and not et["final"] else math.inf)
     if c["adensamento"]:
         _adensar(c, f)
@@ -384,22 +399,34 @@ def _adensar(c, f):
     for et in c["etapas"][1:]:
         inic[et["n"]] = t
         t += et["duracao"] or 0.0
-    ant, incr = 0.0, {}
+    # o adensamento retarda o primário da camada que adensa; o secundário (NEN) entra à parte, de tp a ts
     for et, e in zip(c["etapas"][1:], etapas[1:]):
-        tot = float(np.sum((e["eps"] + e["sec"])[dentro] * h[dentro]))
-        incr[et["n"]], ant = tot - ant, tot
+        e["incr"] = [float(np.sum(e[k][dentro] * h[dentro])) for k in ("eps", "eps_g")]
     for et, e in zip(c["etapas"][1:], etapas[1:]):
-        fora = float(np.sum((e["eps"] + e["sec"])[~dentro] * h[~dentro]))
         if et["final"]:
             e["U"] = 1.0
             continue
-        fim, s = inic[et["n"]] + et["duracao"], [0.0, 0.0]
-        for et2 in c["etapas"][1:et["n"]]:
-            for k, termos in enumerate((400, TERMOS_GEO5)):
-                s[k] += incr[et2["n"]] * grau_total(w, fim, inic[et2["n"]], et2["duracao"] if et2["carga"] == "linear" else 0.0, termos)
-        tot = sum(incr[k] for k in incr if k <= et["n"])
-        e["U"] = s[0] / tot if tot else 0.0
-        e["s"], e["s_geo5"] = fora + s[0], fora + s[1]
+        fim, saida = inic[et["n"]] + et["duracao"], []
+        for k, (campo, termos) in enumerate((("eps", 400), ("eps_g", TERMOS_GEO5))):
+            s, ant = 0.0, 0.0
+            for et2, e2 in zip(c["etapas"][1:et["n"]], etapas[1:]):
+                s += (e2["incr"][k] - ant) * grau_total(w, fim, inic[et2["n"]], et2["duracao"] if et2["carga"] == "linear" else 0.0, termos)
+                ant = e2["incr"][k]
+            if k == 0:
+                e["U"] = s / ant if ant else 0.0
+            saida.append(s + float(np.sum(e[campo][~dentro] * h[~dentro])))
+        e["s"] = saida[0] + e["s_sec"] * parte_secundaria(c, fim)
+        e["s_geo5"] = saida[1] + e["s_sec_g"] * parte_secundaria(c, fim, linear=True)
+
+
+def parte_secundaria(c, t, linear=False):
+    """Fração do secundário do método NEN no tempo t. Segue log t; a tabela do GEO5 cresce em linha reta de tp a ts."""
+    q = c["secundario"]
+    if not q or t <= q["tp"]:
+        return 0.0
+    if t >= q["ts"]:
+        return 1.0
+    return (t - q["tp"]) / (q["ts"] - q["tp"]) if linear else math.log(t / q["tp"]) / math.log(q["ts"] / q["tp"])
 
 
 def calcular(c):
@@ -411,7 +438,7 @@ def calcular(c):
         dist = [(abs(ss[j + 1] - ss[j]) / (fs[j + 1]["x"] - fs[j]["x"]), fs[j]["x"], fs[j + 1]["x"]) for j in range(len(fs) - 1)]
         etapas.append({"n": et["n"], "nome": et["nome"], "s_geo5": max(f["etapas"][i]["s_geo5"] for f in fs), "s_sec2": fs[k]["etapas"][i]["s_sec2"],
                        "s": ss, "s_max": ss[k], "x_max": fs[k]["x"], "k_max": k,
-                       "zona_max": max(f["etapas"][i]["zona"] for f in fs), "zona": [f["etapas"][i]["zona"] for f in fs],
+                       "zona_max": max(f["etapas"][i]["zona"] for f in fs), "zona_geo5": max(f["etapas"][i]["zona_g"] for f in fs), "zona": [f["etapas"][i]["zona"] for f in fs],
                        "dist": max(dist) if dist else (0.0, 0.0, 0.0), "U": fs[k]["etapas"][i]["U"]})
     ult = etapas[-1]
     ver = [{"id": "s", "nome": "Recalque máximo", "valor": ult["s_max"] * 1000, "limite": c["s_adm"], "un": "mm",
@@ -434,14 +461,14 @@ def curva_tempo(c, r, n=70):
     dentro = (f["cam"] >= a["topo"]) & (f["cam"] < a["base"])
     inc, t0, ant = [], 0.0, (0.0, 0.0)
     for et, e in zip(c["etapas"][1:], f["etapas"][1:]):
-        q = (e["eps"] + e["sec"]) * f["h"]
+        q = e["eps"] * f["h"]                       # o secundário do NEN entra depois, por parte_secundaria
         v = (float(q[dentro].sum()), float(q[~dentro].sum()))
         inc.append((t0, et["duracao"] if et["carga"] == "linear" else 0.0, v[0] - ant[0], v[1] - ant[1]))
         ant, t0 = v, t0 + et["duracao"]
     fim = max(t0, 1.0)
     if hd > 0 and cv > 0:
         fim = max(fim, min(2.0 * hd ** 2 / cv, 1e6))    # Tv = 2: U acima de 99 %
-    if c["secundario"] and c["metodo"] != "nen":
+    if c["secundario"]:
         fim = max(fim, c["secundario"]["ts"])
     t = np.geomspace(1.0, fim, n)
     s = np.zeros_like(t)
@@ -449,7 +476,7 @@ def curva_tempo(c, r, n=70):
         for ini, tc, dentro_, fora in inc:
             if ti > ini:
                 s[i] += dentro_ * grau_total(w, ti, ini, tc) + fora * (min(1.0, (ti - ini) / tc) if tc else 1.0)
-        s[i] += secundario_ate(c, f, f["etapas"][-1], ti)
+        s[i] += secundario_ate(c, f, f["etapas"][-1], ti) + f["etapas"][-1]["s_sec"] * parte_secundaria(c, ti)
     marcas, tt = [], 0.0
     for et, e in zip(c["etapas"][1:], f["etapas"][1:]):
         if not et["final"]:
@@ -468,6 +495,17 @@ def tempo_para(c, r, alvo=0.95):
         m = math.sqrt(a * b)
         a, b = (m, b) if grau_total(w, m, 0.0, 0.0) < alvo else (a, m)
     return b
+
+
+def camadas_sob_pre(c, r):
+    """Camadas com σp informado menor que σor em alguma fatia que recalca: [(nome, σp, maior σor)]."""
+    f, out = r["furos"][r["etapas"][-1]["k_max"]], []
+    ativo = f["etapas"][-1]["dz"] > 0
+    for k, s in enumerate(c["camadas"]):
+        so = f["so"][ativo & (f["cam"] == k)]
+        if s.get("sigma_p") is not None and len(so) and so.max() > s["sigma_p"] + 1e-9:
+            out.append((s["nome"], s["sigma_p"], float(so.max())))
+    return out
 
 
 def dados_talude(c):
