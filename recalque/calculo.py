@@ -11,6 +11,7 @@ Coordenadas: x para a direita, z para cima (m), como no GEO5. Tensões em kPa, r
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 
 import numpy as np
 
@@ -262,6 +263,7 @@ _M400 = (2 * np.arange(400) + 1) * math.pi / 2
 TERMOS_GEO5 = 6         # o GEO5 soma 6 termos da série (conferido na tabela de adensamento dele); muda só tempos muito curtos
 
 
+@lru_cache(maxsize=65536)
 def grau(Tv, Tc, termos=400):
     """Grau médio de adensamento vertical U com carga aplicada em rampa de fator de tempo Tc (Tc = 0: instantânea)."""
     _M = _M400[:termos]
@@ -517,12 +519,11 @@ def dados_talude(c):
     zc = max(p[1] for p in sup)
     crista = [p[0] for p in sup if abs(p[1] - zc) < 1e-6]
     faces = []
-    for a in at:
-        for pe, topo in ((a["pontos"][0], min(crista)), (a["pontos"][-1], max(crista))):
-            z0 = z_em(c["terreno"], pe[0])
-            if zc - z0 > 1e-6 and abs(topo - pe[0]) > 1e-6:
-                livre = abs((c["x_min"] if pe[0] < topo else c["x_max"]) - pe[0])
-                faces.append((zc - z0, abs(topo - pe[0]) / (zc - z0), livre, pe[0]))
+    for xp, topo in ((min(a["pontos"][0][0] for a in at), min(crista)), (max(a["pontos"][-1][0] for a in at), max(crista))):       # pés de fora: vale também para aterro sobre aterro
+        z0 = z_em(c["terreno"], xp)
+        if zc - z0 > 1e-6 and abs(topo - xp) > 1e-6:
+            livre = abs((c["x_min"] if xp < topo else c["x_max"]) - xp)
+            faces.append((zc - z0, abs(topo - xp) / (zc - z0), livre, xp))
     if not faces:
         return None
     H, n = max(q[0] for q in faces), min(q[1] for q in faces)

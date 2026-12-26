@@ -24,6 +24,17 @@ Com `--sem-geo5` sai só o cálculo manual e a memória. Os resultados ficam em 
 
 Valor que falta vira mensagem de erro. O programa não adota número no lugar.
 
+## Otimizador (opcional)
+
+Fica em `recalque/otimizador.py` e na aba Otimizador. O resto do app funciona igual sem ele. Você informa o prazo, o recalque residual aceito e as faixas de espaçamento dos drenos, comprimento dos drenos e altura da sobrecarga temporária. A busca usa só o cálculo manual.
+
+- **Mais econômica**: menor custo, com os preços que você informar. Sem preços, sai a de menor consumo de dreno no lugar dela.
+- **Mais conservadora**: maior folga. A folga é a menor entre a do residual e a do prazo.
+- **Equilibrada**: a mais perto do ponto que juntaria o menor custo e a maior folga.
+- **Menor sobrecarga**: menor altura que atende, quando as outras usam mais.
+
+A sobrecarga temporária é um aterro a mais sobre a crista, posto com o último aterro e retirado no prazo. Ela piora a ruptura não drenada: o app avisa e abre o app de taludes já com a altura total. O secundário não é reduzido pela sobrecarga, a não ser que você marque essa opção. A comparação entra na memória só se você marcar.
+
 ## Fora do alcance
 
 Recalque próprio do aterro e escavação (Earth cut).

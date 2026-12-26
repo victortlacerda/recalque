@@ -123,5 +123,18 @@
   "n": 20
  },
  "s_pos": 150,
- "s_pos_etapa": 4
+ "s_pos_etapa": 4,
+ "otimizador": {
+  "prazo": 240,
+  "residual": 160,
+  "b_min": 1,
+  "b_max": 2,
+  "b_passo": 0.25,
+  "lp_min": 6,
+  "lp_max": 8,
+  "lp_passo": 1,
+  "hs_min": 0,
+  "hs_max": 2,
+  "hs_passo": 0.5
+ }
 }

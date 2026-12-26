@@ -127,19 +127,6 @@ def test_entrada_incompleta():
         raise AssertionError(f"aceitou o caso sem {tira}")
 
 
-if __name__ == "__main__":
-    ruim = 0
-    for n, f in list(globals().items()):
-        if n.startswith("test_"):
-            try:
-                f()
-                print("ok   ", n)
-            except AssertionError as e:
-                ruim += 1
-                print("FALHA", n, e)
-    sys.exit(bool(ruim))
-
-
 def test_drenos_verticais_por_conta_direta():
     e = json.loads((RAIZ / "exemplos" / "aterro_argila_mole.json").read_text(encoding="utf-8"))
     e["etapas"][0]["drenos"] = [{"malha": "triangular", "tipo": "geodreno", "x": -10, "l": 20, "z": 0, "lp": 4.5, "b": 1.5, "bp": 0.1, "tp": 4}]
@@ -203,3 +190,64 @@ def test_sigma_p_menor_que_a_tensao_inicial():
 def test_carga_em_linha_e_o_limite_da_faixa_estreita():
     z = np.array([0.5, 1.0, 3.0])
     assert np.allclose(K.linear(0.7, z, 0.0, 50.0), K.faixa(0.7, z, -0.005, 0.005, 5000.0), rtol=1e-3)
+
+
+def caso_drenos(**o):
+    e = json.loads((RAIZ / "exemplos" / "aterro_argila_mole_drenos.json").read_text(encoding="utf-8"))
+    return {**e, "otimizador": o}
+
+
+def test_otimizador_repete_o_calculo_do_caso():
+    """Sem sobrecarga e com os drenos do caso, o residual no prazo é a verificação "recalque depois da etapa 4" do cálculo manual."""
+    from recalque import otimizador as O
+    e = caso_drenos(prazo=730, residual=160, b_min=1.5, b_max=1.5)
+    q = O.buscar(e)["aprovadas"][0]
+    v = next(v["valor"] for v in K.calcular(C.normalizar(e))["verificacoes"] if v["id"] == "pos")
+    assert abs(q["residual"] - v) < 1e-6
+    assert abs(q["dreno_m"] - 24 / (3 ** 0.5 / 2 * 1.5 ** 2) * 8) < 1e-9
+
+
+def test_otimizador_sobrecarga_e_escolhas():
+    from recalque import otimizador as O
+    f = dict(prazo=240, residual=160, b_min=1, b_max=2, b_passo=0.5, hs_min=0, hs_max=2, hs_passo=1)
+    r = O.buscar(caso_drenos(**f, preco_dreno=8, preco_sobrecarga=40))
+    ap, esc = r["aprovadas"], r["escolhas"]
+    assert 0 < len(ap) < r["combinacoes"] == 9 and all(q["residual"] <= 160 and q["dias"] <= 240 for q in ap)
+    assert esc["economica"]["custo"] == min(q["custo"] for q in ap) and abs(esc["conservadora"]["folga"] - max(q["folga"] for q in ap)) < 1e-6
+    assert len({(q["b"], q["hs"]) for q in esc.values()}) == len(esc)
+    # trapézio de base 12 m e taludes 1:2 com 1 m de altura
+    assert abs(next(q["sobrecarga_m3"] for q in ap if q["hs"] == 1) - 10.0) < 1e-9
+    # sem preço não há opção econômica, só consumo
+    s = O.buscar(caso_drenos(**f))
+    assert "economica" not in s["escolhas"] and s["faltam_precos"] == ["preco_dreno", "preco_sobrecarga"]
+    # mais sobrecarga ou menos espaçamento nunca aumentam o residual
+    est = O.Estudo(C.normalizar(caso_drenos()), False)
+    res = lambda hs, b: est.residual(est.tempos(O.com_drenos(est.c, b, None)), est.carregar(hs)[0], 240)[0]
+    assert res(2, 1.5) <= res(1, 1.5) <= res(0, 1.5) and res(0, 1) <= res(0, 1.5) <= res(0, 2)
+    # a sobrecarga que não cabe na crista fica fora; faixa que falta vira erro
+    assert O.com_sobrecarga(est.c, 3.0)[0] is None
+    for ruim in (dict(prazo=240, residual=160), dict(f, prazo=None), dict(f, prazo=50), dict(f, b_passo=None)):
+        try:
+            O.buscar(caso_drenos(**ruim))
+        except C.ErroCaso:
+            continue
+        raise AssertionError(ruim)
+
+
+def test_sobrecarga_temporaria_no_app_de_taludes():
+    from recalque import otimizador as O
+    t = K.dados_talude(O.com_sobrecarga(C.normalizar(caso_drenos()), 1.5, topo=True)[0])
+    assert abs(t["H"] - 4.5) < 1e-9 and abs(t["n"] - 2) < 1e-9 and t["camadas"][0]["h"] == t["H"]
+
+
+if __name__ == "__main__":
+    ruim = 0
+    for n, f in list(globals().items()):
+        if n.startswith("test_"):
+            try:
+                f()
+                print("ok   ", n)
+            except AssertionError as e:
+                ruim += 1
+                print("FALHA", n, e)
+    sys.exit(bool(ruim))

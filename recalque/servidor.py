@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from . import calculo, caso as C, fluxo, taludes
+from . import calculo, caso as C, fluxo, otimizador, taludes
 
 RAIZ = Path(__file__).resolve().parent.parent
 INTERFACE = RAIZ / "interface"
@@ -130,11 +130,18 @@ class Tratador(BaseHTTPRequestHandler):
             if u == "/api/taludes":
                 if not (taludes.PASTA / "talude" / "servidor.py").is_file():
                     return self._json({"erro": "O app estabilidade-taludes não está na pasta ao lado desta"}, 404)
-                t = calculo.dados_talude(C.normalizar(d["caso"]))
+                c = C.normalizar(d["caso"])
+                if d.get("sobrecarga_temporaria"):               # opção do otimizador: a ruptura é verificada com a altura toda
+                    c = otimizador.com_sobrecarga(c, C.num(d, "sobrecarga_temporaria", "sobrecarga temporária", positivo=True), topo=True)[0]
+                    if c is None:
+                        return self._json({"erro": "A sobrecarga não cabe na crista"}, 400)
+                t = calculo.dados_talude(c)
                 if not t:
                     return self._json({"erro": "Este caso não tem aterro"}, 400)
                 abrir_taludes(taludes.projeto(t, d["caso"].get("nome") or ""))
                 return self._json({"ok": True})
+            if u == "/api/otimizar":
+                return self._json(otimizador.buscar(d["caso"]))
             if u == "/api/executar":
                 C.normalizar(d["caso"])
                 with TRAVA:

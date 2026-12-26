@@ -28,7 +28,10 @@ def executar(entrada, geo5=True, formatos=("pdf", "docx"), pasta_exe=None, log=p
     (dest / "caso.json").write_text(json.dumps(entrada, ensure_ascii=False, indent=1), encoding="utf-8")
     log("Cálculo manual")
     r = calculo.calcular(c)
-    geo = comp = None
+    geo = comp = otim = None
+    if (entrada.get("otimizador") or {}).get("na_memoria"):
+        from . import otimizador
+        otim = otimizador.buscar(entrada, log)
     if geo5:
         from . import conferir
         from .geo5 import settlement
@@ -37,7 +40,7 @@ def executar(entrada, geo5=True, formatos=("pdf", "docx"), pasta_exe=None, log=p
         log("GEO5: confere" if comp["confere"] else "GEO5: diferença em " + "; ".join(comp["fora"]))
     log("Figuras e memória")
     figs = croquis.tudo(c, r, dest)
-    arqs = memoria.gerar(c, r, figs, dest, geo, comp, formatos, log)
+    arqs = memoria.gerar(c, r, figs, dest, geo, comp, formatos, log, otim)
     res = {"ok": r["ok"], "comparacao": comp, "arquivos": arqs, "pasta": str(dest), "recalque_mm": r["etapas"][-1]["s_max"] * 1000}
     (dest / "resultado.json").write_text(json.dumps(res, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     log(f"Pronto: {arqs.get('pdf') or arqs['html']}")

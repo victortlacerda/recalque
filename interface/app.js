@@ -125,7 +125,7 @@ function abrir(c) {
   caso = structuredClone(c); tUI = null;
   caso.camadas ??= [{ nome: "Camada 1" }]; caso.solos_aterro ??= []; caso.etapas ??= [{ nome: "Etapa 2" }];
   caso.adensamento = { ativo: false, topo: 1, base: 1, drenagem: "ambos", ...(caso.adensamento || {}) }; caso.secundario = { ativo: false, ...(caso.secundario || {}) }; caso.furos = { padrao: "exact", n: 20, refino: "0 0.1; 2 0.3; 5 0.5; 10 2; 30 10", ...(caso.furos || {}) };
-  tudo(); mudou();
+  tudo(); mudou(); window.mostrarOtimizador?.();
 }
 document.addEventListener("input", (e) => {
   const el = e.target; if (!caso || el.dataset.cota) return;

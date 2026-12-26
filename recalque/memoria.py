@@ -144,7 +144,7 @@ def _fatias_quadro(f, e):
     return lin
 
 
-def documento(c, r, figs, geo=None, comp=None):
+def documento(c, r, figs, geo=None, comp=None, otim=None, pasta=None):
     d = Documento("Memória de cálculo de recalque do terreno", c["nome"], {"autor": c["autor"], "obra": c["obra"], "data": time.strftime("%d/%m/%Y"), "natureza": c["nome"]})
     ult = r["etapas"][-1]
     f = r["furos"][ult["k_max"]]
@@ -294,6 +294,9 @@ def documento(c, r, figs, geo=None, comp=None):
     d.p(f"A maior distorção entre furos vizinhos é {valor_ver(v, v['valor'])}, entre x = {br(ult['dist'][1])} m e x = {br(ult['dist'][2])} m. É a distorção do terreno, sem a rigidez de uma estrutura apoiada nele.")
     d.img(figs.get("mapa_sz"), "Acréscimo de tensão vertical, última etapa")
     d.img(figs.get("mapa_s"), "Recalque dentro do solo, última etapa")
+    if otim:
+        from . import otimizador_memoria
+        otimizador_memoria.capitulo(d, c, otim, pasta)
     # ------------------------------------------------------------ 7
     if geo:
         d.h(1, "Conferência no GEO5")
@@ -311,9 +314,9 @@ def documento(c, r, figs, geo=None, comp=None):
     return d
 
 
-def gerar(c, r, figs, pasta, geo=None, comp=None, formatos=("pdf", "docx"), log=print):
+def gerar(c, r, figs, pasta, geo=None, comp=None, formatos=("pdf", "docx"), log=print, otim=None):
     pasta = Path(pasta)
-    d = documento(c, r, figs, geo, comp)
+    d = documento(c, r, figs, geo, comp, otim, pasta)
     out = {"html": str(para_html(d, pasta / "memoria.html"))}
     if "pdf" in formatos:
         pdf, _ = para_pdf(para_latex(d, pasta / "latex", "memoria"), pasta / "memoria.html", log)
