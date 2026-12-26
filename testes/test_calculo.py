@@ -234,6 +234,18 @@ def test_otimizador_sobrecarga_e_escolhas():
         raise AssertionError(ruim)
 
 
+def test_sobrecarga_temporaria_igual_ao_aterro_digitado_mais_alto():
+    """O aterro com a sobrecarga dá o mesmo recalque que o mesmo desenho digitado como um aterro só."""
+    from recalque import otimizador as O
+    e = caso_drenos()
+    d, _ = O.com_sobrecarga(C.normalizar(e), 1.5)
+    e["etapas"][0]["aterro"] = {"solo": "Aterro", "forma": "pontos", "pontos": [[-12, 0], [-6, 3], [-3, 4.5], [3, 4.5], [6, 3], [12, 0]]}
+    u = C.normalizar(e)
+    for x in (0.0, 6.0, 9.0):
+        a, b = (K.analisar_furo(q, x)["etapas"][2]["s"] for q in (d, u))
+        assert abs(a - b) < 1e-9
+
+
 def test_sobrecarga_temporaria_no_app_de_taludes():
     from recalque import otimizador as O
     t = K.dados_talude(O.com_sobrecarga(C.normalizar(caso_drenos()), 1.5, topo=True)[0])

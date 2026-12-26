@@ -62,7 +62,11 @@ def com_sobrecarga(c, hs, topo=False):
     p = [[x0, z], [x0 + n0 * hs, z + hs], [x1 - n1 * hs, z + hs], [x1, z]]
     d = copy.deepcopy(c)
     e = d["etapas"][i]
-    e["aterros"].append({"pontos": p, "solo": solo, "sob": c["etapas"][i]["superficie"]})
+    dono = next((q for q in reversed(e["aterros"]) if all(abs(K.z_em(q["pontos"], x) - z) < 1e-6 for x in (x0, x1))), None)
+    if dono:                                                       # mesmo aterro, mais alto: a carga toda parte da mesma base, como se o usuário o digitasse assim
+        dono["pontos"] = [q for q in dono["pontos"] if q[0] < x0 - 1e-9] + p + [q for q in dono["pontos"] if q[0] > x1 + 1e-9]
+    else:
+        e["aterros"].append({"pontos": p, "solo": solo, "sob": c["etapas"][i]["superficie"]})
     if topo:
         for t in d["etapas"][i:]:
             t["superficie"] = [q for q in t["superficie"] if q[0] <= x0] + p[1:3] + [q for q in t["superficie"] if q[0] >= x1]
